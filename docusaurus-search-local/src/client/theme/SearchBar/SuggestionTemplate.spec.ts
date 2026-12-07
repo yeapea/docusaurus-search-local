@@ -215,7 +215,13 @@ describe("SuggestionTemplate", () => {
           b: ["Guides & <i>more</i>"],
           u: "/docs/a",
         },
-        metadata: {},
+        metadata: {
+          hello: {
+            t: {
+              position: [[0, 5]],
+            },
+          },
+        },
         tokens: [],
         isInterOfTree: false,
         isLastOfTree: false,
