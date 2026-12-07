@@ -4,7 +4,7 @@ import Layout from "@theme/Layout";
 import Head from "@docusaurus/Head";
 import Link from "@docusaurus/Link";
 import { translate } from "@docusaurus/Translate";
-import { usePluralForm } from "@docusaurus/theme-common";
+import { PageMetadata, usePluralForm } from "@docusaurus/theme-common";
 import clsx from "clsx";
 
 import useSearchQuery from "../hooks/useSearchQuery";
@@ -127,13 +127,17 @@ function SearchPageContent(): React.ReactElement {
 
   return (
     <React.Fragment>
+      {/*
+       The title goes through the site's title formatter, as on every other
+       page, so the tab and the history name the site as well.
+      */}
+      <PageMetadata title={pageTitle} />
       <Head>
         {/*
          We should not index search pages
           See https://github.com/facebook/docusaurus/pull/3233
         */}
         <meta name="robots" content="noindex, follow" />
-        <title>{pageTitle}</title>
       </Head>
 
       <main className="container margin-vert--lg">

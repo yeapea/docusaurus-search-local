@@ -1,4 +1,5 @@
 import { SearchDocumentType } from "../../../shared/interfaces";
+import { __setExplicitSearchResultPath } from "../../utils/proxiedGenerated";
 import { SuggestionTemplate } from "./SuggestionTemplate";
 
 jest.mock("./icons");
@@ -194,5 +195,44 @@ describe("SuggestionTemplate", () => {
         </span>
       </div>
     `);
+  });
+
+  test("explicit path, written as text", () => {
+    __setExplicitSearchResultPath(true);
+    try {
+      const div = document.createElement("div");
+      div.innerHTML = SuggestionTemplate({
+        document: {
+          i: 20,
+          t: "Hello fruits.",
+          s: "<img src=x>",
+          u: "/docs/b",
+        },
+        type: SearchDocumentType.Heading,
+        page: {
+          i: 1,
+          t: "<b>Hello</b> world",
+          b: ["Guides & <i>more</i>"],
+          u: "/docs/a",
+        },
+        metadata: {
+          hello: {
+            t: {
+              position: [[0, 5]],
+            },
+          },
+        },
+        tokens: [],
+        isInterOfTree: false,
+        isLastOfTree: false,
+      });
+      const path = div.querySelector(".hitPath");
+      expect(path?.textContent).toBe(
+        "Guides & <i>more</i> › <b>Hello</b> world › <img src=x>"
+      );
+      expect(path?.children).toHaveLength(0);
+    } finally {
+      __setExplicitSearchResultPath(false);
+    }
   });
 });
