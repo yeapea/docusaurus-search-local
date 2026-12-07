@@ -7,7 +7,7 @@ What this fork changes is listed in its [releases](https://github.com/yeapea/doc
 The fork is not published to npm. Install the tarball attached to a release:
 
 ```shell
-npm install https://github.com/yeapea/docusaurus-search-local/releases/download/v0.55.3-pushery.1/docusaurus-search-local-0.55.3-pushery.1.tgz
+npm install https://github.com/yeapea/docusaurus-search-local/releases/download/v0.55.3-pushery.2/docusaurus-search-local-0.55.3-pushery.2.tgz
 ```
 
 Everything below is the documentation of the original package, adjusted where this fork differs.
