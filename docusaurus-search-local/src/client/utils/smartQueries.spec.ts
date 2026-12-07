@@ -16,8 +16,6 @@ require("lunr-languages/lunr.multi")(lunr);
 
 (lunr as any).fake = {};
 
-const zhDictionary = ["研究生", "研究", "生命", "科学", "生命科学"];
-
 interface TestQuery {
   tokens: string[];
   keyword: string;
@@ -56,101 +54,6 @@ describe("smartQueries", () => {
         },
       ],
     ],
-    [
-      ["研究生命科学"],
-      [
-        {
-          tokens: ["研究", "生命科学"],
-          keyword: "+研究 +生命科学",
-        },
-        {
-          tokens: ["研究", "生命", "科学"],
-          keyword: "+研究 +生命 +科学",
-        },
-        {
-          tokens: ["研究生", "科学"],
-          keyword: "+研究生 +科学",
-        },
-        {
-          tokens: ["研究", "生命科学"],
-          keyword: "+研究 +生命科学*",
-        },
-        {
-          tokens: ["研究", "生命", "科学"],
-          keyword: "+研究 +生命 +科学*",
-        },
-        {
-          tokens: ["研究生", "科学"],
-          keyword: "+研究生 +科学*",
-        },
-        {
-          tokens: ["研究", "生命"],
-          keyword: "+研究 +生命",
-        },
-        {
-          tokens: ["研究", "科学"],
-          keyword: "+研究 +科学",
-        },
-        {
-          tokens: ["生命", "科学"],
-          keyword: "+生命 +科学",
-        },
-        {
-          tokens: ["研究", "科学"],
-          keyword: "+研究 +科学*",
-        },
-        {
-          tokens: ["生命", "科学"],
-          keyword: "+生命 +科学*",
-        },
-      ],
-    ],
-    [
-      ["研究生"],
-      [
-        {
-          tokens: ["研究生"],
-          keyword: "+研究生",
-        },
-        {
-          tokens: ["研究", "生"],
-          keyword: "+研究 +生*",
-        },
-        {
-          tokens: ["研究生"],
-          keyword: "+研究生*",
-        },
-      ],
-    ],
-    /* [
-      ["生命科学", "研究生"],
-      [
-        {
-          tokens: ["生命科学", "研究生"],
-          keyword: "+生命科学 +研究生",
-        },
-        {
-          tokens: ["生命科学", "研究", "生"],
-          keyword: "+生命科学 +研究 +生*",
-        },
-        {
-          tokens: ["生命", "科学", "研究生"],
-          keyword: "+生命 +科学 +研究生",
-        },
-        {
-          tokens: ["生命", "科学", "研究", "生"],
-          keyword: "+生命 +科学 +研究 +生*",
-        },
-        {
-          tokens: ["生命科学", "研究生"],
-          keyword: "+生命科学 +研究生*",
-        },
-        {
-          tokens: ["生命", "科学", "研究生"],
-          keyword: "+生命 +科学 +研究生*",
-        },
-      ],
-    ], */
     [
       ["a", "hello", "world"],
       [
@@ -203,11 +106,15 @@ describe("smartQueries", () => {
       ],
     ],
     [
-      ["hello", "world", "命"],
+      ["命"],
       [
         {
-          tokens: ["hello", "world", "命"],
-          keyword: "+*hello* +*world* +*命*",
+          tokens: ["命"],
+          keyword: "+命",
+        },
+        {
+          tokens: ["命"],
+          keyword: "+命*",
         },
       ],
     ],
@@ -224,10 +131,8 @@ describe("smartQueries", () => {
         },
       ],
     ],
-  ])("smartQueries(%j, zhDictionary) should work", (tokens, queries) => {
-    expect(smartQueries(tokens, zhDictionary).map(transformQuery)).toEqual(
-      queries
-    );
+  ])("smartQueries(%j) should work", (tokens, queries) => {
+    expect(smartQueries(tokens).map(transformQuery)).toEqual(queries);
   });
 });
 
@@ -251,10 +156,8 @@ describe("smartQueries with no stop words filter", () => {
         },
       ],
     ],
-  ])("smartQueries(%j, zhDictionary) should work", (tokens, queries) => {
-    expect(smartQueries(tokens, zhDictionary).map(transformQuery)).toEqual(
-      queries
-    );
+  ])("smartQueries(%j) should work", (tokens, queries) => {
+    expect(smartQueries(tokens).map(transformQuery)).toEqual(queries);
   });
 });
 
@@ -298,10 +201,8 @@ describe("smartQueries with fuzzy matching distance 1", () => {
         },
       ],
     ],
-  ])("smartQueries(%j, zhDictionary) should work", (tokens, queries) => {
-    expect(smartQueries(tokens, zhDictionary).map(transformQuery)).toEqual(
-      queries
-    );
+  ])("smartQueries(%j) should work", (tokens, queries) => {
+    expect(smartQueries(tokens).map(transformQuery)).toEqual(queries);
   });
 });
 
@@ -340,10 +241,8 @@ describe("smartQueries with fuzzy matching distance 2", () => {
         },
       ],
     ],
-  ])("smartQueries(%j, zhDictionary) should work", (tokens, queries) => {
-    expect(smartQueries(tokens, zhDictionary).map(transformQuery)).toEqual(
-      queries
-    );
+  ])("smartQueries(%j) should work", (tokens, queries) => {
+    expect(smartQueries(tokens).map(transformQuery)).toEqual(queries);
   });
 });
 

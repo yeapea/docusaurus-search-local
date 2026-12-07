@@ -8,34 +8,14 @@ import {
 } from "./proxiedGeneratedConstants";
 
 /**
- * Get all possible queries for a list of tokens consists of words mixed English and Chinese,
- * by a Chinese words dictionary.
+ * Get all possible queries for a list of tokens.
  *
- * @param tokens - Tokens consists of English words or strings of consecutive Chinese words.
- * @param zhDictionary - A Chinese words dictionary.
+ * @param tokens - Tokens of the search input.
  *
  * @returns A smart query list.
  */
-export function smartQueries(
-  tokens: string[],
-  zhDictionary: string[]
-): SmartQuery[] {
-  const terms = smartTerms(tokens, zhDictionary);
-
-  if (terms.length === 0) {
-    // There are no matched terms.
-    // All tokens are considered required and with wildcard.
-    return [
-      {
-        tokens,
-        term: tokens.map((value) => ({
-          value,
-          presence: lunr.Query.presence.REQUIRED,
-          wildcard: lunr.Query.wildcard.LEADING | lunr.Query.wildcard.TRAILING,
-        })),
-      },
-    ];
-  }
+export function smartQueries(tokens: string[]): SmartQuery[] {
+  const terms = smartTerms(tokens);
 
   // The last token of a term maybe incomplete while user is typing.
   for (const term of terms) {
