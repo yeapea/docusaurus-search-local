@@ -1,6 +1,6 @@
 {
   "name": "@easyops-cn/docusaurus-search-local",
-  "version": "0.55.3-pushery.1",
+  "version": "0.55.3-pushery.2",
   "description": "An offline/local search plugin for Docusaurus v3, a fork of @easyops-cn/docusaurus-search-local",
   "repository": {
     "type": "git",
