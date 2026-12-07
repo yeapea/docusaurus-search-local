@@ -23,7 +23,6 @@ interface SerializedIndex {
 
 interface IndexesData {
   wrappedIndexes: WrappedIndex[];
-  zhDictionary: string[];
 }
 
 const cache = new Map<string, Promise<IndexesData>>();
@@ -57,12 +56,12 @@ export class SearchWorker {
       return [];
     }
 
-    const { wrappedIndexes, zhDictionary } = await this.lowLevelFetchIndexes(
+    const { wrappedIndexes } = await this.lowLevelFetchIndexes(
       baseUrl,
       searchContext
     );
 
-    const queries = smartQueries(rawTokens, zhDictionary);
+    const queries = smartQueries(rawTokens);
     const results: InitialSearchResult[] = [];
 
     search: for (const { term, tokens } of queries) {
@@ -143,19 +142,7 @@ async function legacyFetchIndexes(baseUrl: string, searchContext: string) {
     })
   );
 
-  const zhDictionary = json.reduce((acc, item) => {
-    for (const tuple of item.index.invertedIndex) {
-      if (/\p{Unified_Ideograph}/u.test(tuple[0][0])) {
-        acc.add(tuple[0]);
-      }
-    }
-    return acc;
-  }, new Set<string>());
-
-  return {
-    wrappedIndexes,
-    zhDictionary: Array.from(zhDictionary),
-  };
+  return { wrappedIndexes };
 }
 
 Comlink.expose(SearchWorker);

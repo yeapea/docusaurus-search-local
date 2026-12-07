@@ -76,9 +76,11 @@ export function SuggestionTemplate({
           ?.concat(page.t)
           .concat(!document.s || document.s === page.t ? [] : document.s)
       : document.b;
+    // The breadcrumbs, the page title and the heading are text from the
+    // index, and the suggestion is written as HTML.
     wrapped.push(
       `<span class="${styles.hitPath}">${concatDocumentPath(
-        pathItems ?? []
+        (pathItems ?? []).map(escapeHtml)
       )}</span>`
     );
   } else if (!isTitleRelated) {
