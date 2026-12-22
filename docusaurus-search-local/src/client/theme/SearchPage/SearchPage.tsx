@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import useIsBrowser from "@docusaurus/useIsBrowser";
 import Layout from "@theme/Layout";
 import Head from "@docusaurus/Head";
 import Link from "@docusaurus/Link";
@@ -27,12 +28,25 @@ import LoadingRing from "../LoadingRing/LoadingRing";
 import { concatDocumentPath } from "../../utils/concatDocumentPath";
 import {
   Mark,
+  hideSearchBarWithNoSearchContext,
   searchContextByPaths,
   useAllContextsWithNoSearchContext,
 } from "../../utils/proxiedGenerated";
 
 import styles from "./SearchPage.module.css";
 import { normalizeContextByPath } from "../../utils/normalizeContextByPath";
+
+/** What a search found, with the index and the words it was asked for. */
+interface SearchAnswer {
+  index: string;
+  query: string;
+  results: SearchResult[];
+}
+
+// The answer the page showed last, kept while the site is open. A reader who comes
+// back from a result finds the list there from the first render on, at its full
+// length, and the browser can put the page where it stood.
+let lastAnswer: SearchAnswer | undefined;
 
 export default function SearchPage(): React.ReactElement {
   return (
@@ -48,28 +62,37 @@ function SearchPageContent(): React.ReactElement {
     i18n: { currentLocale },
   } = useDocusaurusContext();
 
+  const isBrowser = useIsBrowser();
   const { selectMessage } = usePluralForm();
   const {
-    searchValue,
+    searchQuery,
+    setSearchQuery,
     searchContext,
     searchVersion,
     updateSearchPath,
     updateSearchContext,
   } = useSearchQuery();
-  const [searchQuery, setSearchQuery] = useState(searchValue);
-  const [searchResults, setSearchResults] = useState<SearchResult[]>();
-  const [indexState, setIndexState] = useState<"loading" | "ready" | "failed">(
-    "loading"
+  const versionUrl = `${baseUrl}${searchVersion}`;
+  // Each version has an index of its own, and so has each context in it.
+  const index = `${versionUrl} ${searchContext}`;
+  const [answer, setAnswer] = useState(() =>
+    lastAnswer?.index === index && lastAnswer.query === searchQuery
+      ? lastAnswer
+      : undefined
   );
+  // The index that was loaded last, or that did not load.
+  const [indexLoad, setIndexLoad] = useState<
+    { index: string; failed: boolean } | undefined
+  >(answer && { index, failed: false });
   // How often the reader has asked for an index again that did not load.
   const [retries, setRetries] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const versionUrl = `${baseUrl}${searchVersion}`;
-  // Where each context has an index of its own, no context has none.
-  const hasIndex =
-    !Array.isArray(searchContextByPaths) ||
-    Boolean(searchContext) ||
-    useAllContextsWithNoSearchContext;
+
+  const loading = indexLoad?.index !== index;
+  const failed = !loading && indexLoad?.failed === true;
+  // The results of one index say nothing about the next.
+  const searchResults =
+    searchQuery && answer?.index === index ? answer.results : undefined;
 
   const pageTitle = useMemo(
     () =>
@@ -92,27 +115,17 @@ function SearchPageContent(): React.ReactElement {
     [searchQuery]
   );
 
-  // The results of one index say nothing about the next.
   useEffect(() => {
-    setIndexState("loading");
-    setSearchResults(undefined);
-  }, [versionUrl, searchContext]);
-
-  useEffect(() => {
-    updateSearchPath(searchQuery);
-
-    if (!searchQuery) {
-      setSearchResults(undefined);
-    }
-    if (!hasIndex) {
-      setIndexState("ready");
+    if (!isBrowser) {
+      // The page does not know its address before it is hydrated.
       return;
     }
+    updateSearchPath(searchQuery);
 
     // Whether this search is still the one the page shows. The answers wait for
     // the index, so the answer to an earlier search can come after a later one.
     let current = true;
-    setIndexState((state) => (state === "failed" ? "loading" : state));
+    setIndexLoad((last) => (last?.failed ? undefined : last));
     (async () => {
       try {
         // Without a query as well, so the index is there for the first word.
@@ -124,14 +137,15 @@ function SearchPageContent(): React.ReactElement {
           ? await searchByWorker(versionUrl, searchContext, searchQuery, 100)
           : undefined;
         if (current) {
-          setIndexState("ready");
-          setSearchResults(results);
+          lastAnswer = results && { index, query: searchQuery, results };
+          setIndexLoad({ index, failed: false });
+          setAnswer(lastAnswer);
         }
       } catch (error) {
         if (current) {
           console.error(error);
-          setIndexState("failed");
-          setSearchResults(undefined);
+          setIndexLoad({ index, failed: true });
+          setAnswer(undefined);
         }
       }
     })();
@@ -141,7 +155,7 @@ function SearchPageContent(): React.ReactElement {
 
     // `updateSearchPath` should not be in the deps,
     // otherwise will cause call stack overflow.
-  }, [searchQuery, versionUrl, searchContext, hasIndex, retries]);
+  }, [isBrowser, searchQuery, index, retries]);
 
   const handleSearchInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -149,12 +163,6 @@ function SearchPageContent(): React.ReactElement {
     },
     []
   );
-
-  useEffect(() => {
-    if (searchValue && searchValue !== searchQuery) {
-      setSearchQuery(searchValue);
-    }
-  }, [searchValue]);
 
   const handleRetry = useCallback(() => {
     // The button goes away as the index loads, and the focus with it.
@@ -226,14 +234,15 @@ function SearchPageContent(): React.ReactElement {
                 value={searchContext}
                 onChange={(e) => updateSearchContext(e.target.value)}
               >
-                {useAllContextsWithNoSearchContext && (
-                  <option value="">
-                    {translate({
-                      id: "theme.SearchPage.searchContext.everywhere",
-                      message: "Everywhere",
-                    })}
-                  </option>
-                )}
+                {!hideSearchBarWithNoSearchContext &&
+                  useAllContextsWithNoSearchContext && (
+                    <option value="">
+                      {translate({
+                        id: "theme.SearchPage.searchContext.everywhere",
+                        message: "Everywhere",
+                      })}
+                    </option>
+                  )}
                 {searchContextByPaths.map((context) => {
                   const { label, path } = normalizeContextByPath(
                     context,
@@ -245,18 +254,74 @@ function SearchPageContent(): React.ReactElement {
                     </option>
                   );
                 })}
+                {!hideSearchBarWithNoSearchContext &&
+                  !useAllContextsWithNoSearchContext && (
+                    <option value="">
+                      {translate({
+                        id: "theme.SearchPage.searchContext.otherPages",
+                        message: "Other pages",
+                        description:
+                          "The option that searches the pages outside of all search contexts",
+                      })}
+                    </option>
+                  )}
               </select>
             </div>
           ) : null}
         </div>
 
-        {indexState === "loading" && searchQuery && (
-          <div>
-            <LoadingRing />
-          </div>
-        )}
+        {/*
+         The status is there before it says anything: a screen reader often skips
+         one that comes into the page together with its text.
+        */}
+        <div role="status">
+          {loading && searchQuery && (
+            <div>
+              <LoadingRing />
+              <span className={styles.loadingText}>
+                {translate({
+                  id: "theme.SearchPage.indexLoading",
+                  message: "The search index is loading.",
+                  description:
+                    "What a screen reader says while the search page waits for its index",
+                })}
+              </span>
+            </div>
+          )}
 
-        {indexState === "failed" && searchQuery && (
+          {searchResults &&
+            (searchResults.length > 0 ? (
+              <p>
+                {selectMessage(
+                  searchResults.length,
+                  translate(
+                    {
+                      id: "theme.SearchPage.documentsFound.plurals",
+                      message: "1 document found|{count} documents found",
+                      description:
+                        'Pluralized label for "{count} documents found". Use as much plural forms (separated by "|") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)',
+                    },
+                    { count: searchResults.length }
+                  )
+                )}
+              </p>
+            ) : process.env.NODE_ENV === "production" ? (
+              <p>
+                {translate({
+                  id: "theme.SearchPage.noResultsText",
+                  message: "No documents were found",
+                  description: "The paragraph for empty search result",
+                })}
+              </p>
+            ) : (
+              <p>
+                ⚠️ The search index is only available when you run docusaurus
+                build!
+              </p>
+            ))}
+        </div>
+
+        {failed && searchQuery && (
           <div role="alert">
             <p>
               {translate({
@@ -280,37 +345,6 @@ function SearchPageContent(): React.ReactElement {
             </button>
           </div>
         )}
-
-        {searchResults &&
-          (searchResults.length > 0 ? (
-            <p>
-              {selectMessage(
-                searchResults.length,
-                translate(
-                  {
-                    id: "theme.SearchPage.documentsFound.plurals",
-                    message: "1 document found|{count} documents found",
-                    description:
-                      'Pluralized label for "{count} documents found". Use as much plural forms (separated by "|") as your language support (see https://www.unicode.org/cldr/cldr-aux/charts/34/supplemental/language_plural_rules.html)',
-                  },
-                  { count: searchResults.length }
-                )
-              )}
-            </p>
-          ) : process.env.NODE_ENV === "production" ? (
-            <p>
-              {translate({
-                id: "theme.SearchPage.noResultsText",
-                message: "No documents were found",
-                description: "The paragraph for empty search result",
-              })}
-            </p>
-          ) : (
-            <p>
-              ⚠️ The search index is only available when you run docusaurus
-              build!
-            </p>
-          ))}
 
         <section>
           {searchResults &&

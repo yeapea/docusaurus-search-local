@@ -9,8 +9,10 @@
   "theme.SearchPage.emptyResultsTitle": "搜索文档",
   "theme.SearchPage.documentsFound.plurals": "共找到 {count} 篇文档",
   "theme.SearchPage.noResultsText": "没有找到任何文档",
+  "theme.SearchPage.indexLoading": "正在加载搜索索引。",
   "theme.SearchPage.indexNotLoaded": "无法加载搜索索引。",
   "theme.SearchPage.retry": "重试",
   "theme.SearchPage.searchContext.everywhere": "所有",
+  "theme.SearchPage.searchContext.otherPages": "其他页面",
   "theme.SearchPage.searchContext.label": "搜索范围"
 }

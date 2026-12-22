@@ -9,8 +9,10 @@
     "theme.SearchPage.emptyResultsTitle": "検索したい語句を入力してください。",
     "theme.SearchPage.documentsFound.plurals": "検索数：{count}件",
     "theme.SearchPage.noResultsText": "結果が見つかりません。",
+    "theme.SearchPage.indexLoading": "検索インデックスを読み込んでいます。",
     "theme.SearchPage.indexNotLoaded": "検索インデックスを読み込めませんでした。",
     "theme.SearchPage.retry": "再試行",
     "theme.SearchPage.searchContext.everywhere": "すべての場所",
+    "theme.SearchPage.searchContext.otherPages": "その他のページ",
     "theme.SearchPage.searchContext.label": "検索範囲"
 }

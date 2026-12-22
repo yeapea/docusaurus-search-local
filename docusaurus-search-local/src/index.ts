@@ -180,7 +180,7 @@ export interface PluginOptions {
    * Whether to hide the search bar when no search context was matched.
    *
    * By default, if `searchContextByPaths` is set, pages which are not matched with it will be considered
-   * as with a search context of ROOT. By setting `hideSearchBarWithNoSearchContext` to false, these pages
+   * as with a search context of ROOT. By setting `hideSearchBarWithNoSearchContext` to true, these pages
    * will be considered as with NO search context, and the search bar will be hidden.
    *
    * @default false

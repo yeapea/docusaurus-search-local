@@ -9,8 +9,10 @@
   "theme.SearchPage.emptyResultsTitle": "Suche in der Dokumentation",
   "theme.SearchPage.documentsFound.plurals": "1 Dokument gefunden|{count} Dokumente gefunden",
   "theme.SearchPage.noResultsText": "Es wurden keine Dokumente gefunden",
+  "theme.SearchPage.indexLoading": "Der Suchindex wird geladen.",
   "theme.SearchPage.indexNotLoaded": "Der Suchindex konnte nicht geladen werden.",
   "theme.SearchPage.retry": "Erneut versuchen",
   "theme.SearchPage.searchContext.everywhere": "Überall",
+  "theme.SearchPage.searchContext.otherPages": "Andere Seiten",
   "theme.SearchPage.searchContext.label": "Suchen in"
 }
