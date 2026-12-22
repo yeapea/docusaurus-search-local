@@ -166,15 +166,27 @@ export default function SearchBar({
     }
     indexStateMap.current.set(searchContext, "loading");
     search.current?.autocomplete.destroy();
+    // Destroying the same instance twice throws.
+    search.current = null;
     // `destroy()` restores the attributes autocomplete.js set itself, not this one.
     searchBarRef.current?.removeAttribute("aria-controls");
     setLoading(true);
 
-    const [autoComplete, openAskAIModule] = await Promise.all([
-      fetchAutoCompleteJS(),
-      askAi ? fetchOpenAskAI() : Promise.resolve(null),
-      fetchIndexesByWorker(versionUrl, searchContext),
-    ]);
+    let loaded: [any, Awaited<ReturnType<typeof fetchOpenAskAI>>, void];
+    try {
+      loaded = await Promise.all([
+        fetchAutoCompleteJS(),
+        askAi ? fetchOpenAskAI() : Promise.resolve(null),
+        fetchIndexesByWorker(versionUrl, searchContext),
+      ]);
+    } catch (error) {
+      // The next focus or the next key loads it again.
+      indexStateMap.current.delete(searchContext);
+      setLoading(false);
+      console.error(error);
+      return;
+    }
+    const [autoComplete, openAskAIModule] = loaded;
 
     if (openAskAIModule) {
       setAskAIWidgetComponent(() => openAskAIModule.AskAIWidget);
@@ -456,8 +468,10 @@ export default function SearchBar({
       if (event.target.value) {
         setInputChanged(true);
       }
+      // Loads nothing unless the load that came with the focus has failed.
+      loadIndex();
     },
-    []
+    [loadIndex]
   );
 
   useEffect(() => {

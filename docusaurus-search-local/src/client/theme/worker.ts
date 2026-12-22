@@ -41,6 +41,10 @@ export class SearchWorker {
     if (!promise) {
       promise = legacyFetchIndexes(baseUrl, searchContext);
       cache.set(cacheKey, promise);
+      // An index that did not load is not kept, so the next search asks again.
+      promise.catch(() => {
+        cache.delete(cacheKey);
+      });
     }
     return promise;
   }
@@ -132,7 +136,11 @@ async function legacyFetchIndexes(baseUrl: string, searchContext: string) {
     throw new Error("Unexpected version url");
   }
 
-  const json = (await (await fetch(url)).json()) as SerializedIndex[];
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`The search index was answered with ${response.status}`);
+  }
+  const json = (await response.json()) as SerializedIndex[];
 
   const wrappedIndexes: WrappedIndex[] = json.map(
     ({ documents, index }, type) => ({
