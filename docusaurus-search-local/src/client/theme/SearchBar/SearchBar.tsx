@@ -178,8 +178,9 @@ export default function SearchBar({
     endFieldMove();
     // Destroying the same instance twice throws.
     search.current = null;
-    // `destroy()` restores the attributes autocomplete.js set itself, not this one.
+    // `destroy()` leaves these on the field. They name its list and a suggestion in it.
     searchBarRef.current?.removeAttribute("aria-controls");
+    searchBarRef.current?.removeAttribute("aria-activedescendant");
   }, [startFieldMove]);
 
   const loadIndex = useCallback(async () => {
@@ -524,6 +525,20 @@ export default function SearchBar({
     handleSearchBarToggle?.(false);
   }, [handleSearchBarToggle]);
 
+  useEffect(() => {
+    if (!hidden || !focused) {
+      return;
+    }
+    // The page shows no field, so the reader has left it. A browser takes the focus
+    // from a hidden field later on, and not every browser reports that as a blur.
+    const input = searchBarRef.current;
+    if (input && document.activeElement === input) {
+      input.blur();
+    } else {
+      onInputBlur();
+    }
+  }, [hidden, focused, onInputBlur]);
+
   const onInputMouseEnter = useCallback(() => {
     loadIndex();
   }, [loadIndex]);
@@ -603,7 +618,8 @@ export default function SearchBar({
 
     // Add shortcuts based on custom keymap
     const handleShortcut = (event: KeyboardEvent): void => {
-      if (matchesKeymap(event, parsedKeymap)) {
+      // A page that hides the field leaves the key to the browser.
+      if (!hidden && matchesKeymap(event, parsedKeymap)) {
         event.preventDefault();
         searchBarRef.current?.focus();
         onInputFocus();
@@ -614,7 +630,7 @@ export default function SearchBar({
     return () => {
       document.removeEventListener("keydown", handleShortcut);
     };
-  }, [onInputFocus, searchBarShortcutKeymap]);
+  }, [hidden, onInputFocus, searchBarShortcutKeymap]);
 
   const onClearSearch = useCallback(() => {
     const params = new URLSearchParams(location.search);

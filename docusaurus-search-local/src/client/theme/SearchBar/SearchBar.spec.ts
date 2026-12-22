@@ -56,6 +56,7 @@ jest.mock(
   { virtual: true }
 );
 
+const options = jest.requireMock("../../utils/proxiedGenerated");
 const fetchIndexes = fetchIndexesByWorker as jest.Mock;
 const search = searchByWorker as jest.Mock;
 
@@ -97,6 +98,18 @@ function reportBlurAsChrome(): void {
         return original.apply(this, args);
       });
   }
+}
+
+// A browser gives no focus to a field that the page does not show, and jsdom does.
+function focusOnlyWhatShows(): void {
+  const focus = HTMLElement.prototype.focus;
+  jest
+    .spyOn(HTMLElement.prototype, "focus")
+    .mockImplementation(function (this: HTMLElement, how?: FocusOptions) {
+      if (!this.closest("[hidden]")) {
+        focus.call(this, how);
+      }
+    });
 }
 
 describe("SearchBar", () => {
@@ -143,6 +156,10 @@ describe("SearchBar", () => {
   beforeEach(() => {
     mockSite.hydrated = true;
     mockSite.version = undefined;
+    Object.assign(options, {
+      hideSearchBarWithNoSearchContext: false,
+      searchBarShortcut: false,
+    });
     fetchIndexes.mockReset().mockResolvedValue(undefined);
     search.mockReset().mockResolvedValue([invoices]);
     toggle.mockClear();
@@ -174,6 +191,7 @@ describe("SearchBar", () => {
     await open("/docs/invoices");
     await step(() => field().focus());
     await open("/community/events");
+    await type("in");
     await step(() => community.come());
     await step(() => docs.come());
     expect(lists()).toHaveLength(1);
@@ -267,6 +285,64 @@ describe("SearchBar", () => {
     expect(lists()).toHaveLength(1);
     expect(document.activeElement).toBe(field());
     expect(toggle.mock.calls).toEqual([[true]]);
+  });
+
+  test("takes what names its list off the field together with it", async () => {
+    const names = ["aria-controls", "aria-activedescendant"];
+    const named = () => names.filter((name) => field().hasAttribute(name));
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    expect(named()).toEqual(names);
+    fetchIndexes.mockReturnValueOnce(held().load);
+    await open("/community/events");
+    expect(named()).toEqual([]);
+  });
+
+  test.each([
+    ["with its list up", () => undefined],
+    [
+      "while its index loads",
+      () => fetchIndexes.mockReturnValueOnce(held().load),
+    ],
+  ])("counts as left on a page that hides it, %s", async (_name, set) => {
+    options.hideSearchBarWithNoSearchContext = true;
+    focusOnlyWhatShows();
+    set();
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    expect(container.querySelector(".focused")).not.toBeNull();
+    await open("/about");
+    expect(field().closest("[hidden]")).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    await open("/docs/refunds");
+    expect(field().closest("[hidden]")).toBeNull();
+    expect(container.querySelector(".focused")).toBeNull();
+    expect(toggle.mock.calls).toEqual([[true], [false]]);
+  });
+
+  test("leaves its shortcut to the browser on a page that hides it", async () => {
+    Object.assign(options, {
+      hideSearchBarWithNoSearchContext: true,
+      searchBarShortcut: true,
+      searchBarShortcutKeymap: "ctrl+k",
+    });
+    const press = async () => {
+      const event = new KeyboardEvent("keydown", {
+        key: "k",
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      await step(() => document.body.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    await open("/about");
+    expect(await press()).toBe(false);
+    expect(toggle).not.toHaveBeenCalled();
+    await open("/docs/invoices");
+    expect(await press()).toBe(true);
+    expect(document.activeElement).toBe(field());
   });
 
   test("takes no focus back from a reader who has left it", async () => {
