@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import Head from "@docusaurus/Head";
@@ -52,7 +58,18 @@ function SearchPageContent(): React.ReactElement {
   } = useSearchQuery();
   const [searchQuery, setSearchQuery] = useState(searchValue);
   const [searchResults, setSearchResults] = useState<SearchResult[]>();
+  const [indexState, setIndexState] = useState<"loading" | "ready" | "failed">(
+    "loading"
+  );
+  // How often the reader has asked for an index again that did not load.
+  const [retries, setRetries] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const versionUrl = `${baseUrl}${searchVersion}`;
+  // Where each context has an index of its own, no context has none.
+  const hasIndex =
+    !Array.isArray(searchContextByPaths) ||
+    Boolean(searchContext) ||
+    useAllContextsWithNoSearchContext;
 
   const pageTitle = useMemo(
     () =>
@@ -75,26 +92,56 @@ function SearchPageContent(): React.ReactElement {
     [searchQuery]
   );
 
+  // The results of one index say nothing about the next.
+  useEffect(() => {
+    setIndexState("loading");
+    setSearchResults(undefined);
+  }, [versionUrl, searchContext]);
+
   useEffect(() => {
     updateSearchPath(searchQuery);
 
-    if (searchQuery) {
-      (async () => {
-        const results = await searchByWorker(
-          versionUrl,
-          searchContext,
-          searchQuery,
-          100
-        );
-        setSearchResults(results);
-      })();
-    } else {
+    if (!searchQuery) {
       setSearchResults(undefined);
     }
+    if (!hasIndex) {
+      setIndexState("ready");
+      return;
+    }
+
+    // Whether this search is still the one the page shows. The answers wait for
+    // the index, so the answer to an earlier search can come after a later one.
+    let current = true;
+    setIndexState((state) => (state === "failed" ? "loading" : state));
+    (async () => {
+      try {
+        // Without a query as well, so the index is there for the first word.
+        await fetchIndexesByWorker(versionUrl, searchContext);
+        if (!current) {
+          return;
+        }
+        const results = searchQuery
+          ? await searchByWorker(versionUrl, searchContext, searchQuery, 100)
+          : undefined;
+        if (current) {
+          setIndexState("ready");
+          setSearchResults(results);
+        }
+      } catch (error) {
+        if (current) {
+          console.error(error);
+          setIndexState("failed");
+          setSearchResults(undefined);
+        }
+      }
+    })();
+    return () => {
+      current = false;
+    };
 
     // `updateSearchPath` should not be in the deps,
     // otherwise will cause call stack overflow.
-  }, [searchQuery, versionUrl, searchContext]);
+  }, [searchQuery, versionUrl, searchContext, hasIndex, retries]);
 
   const handleSearchInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -109,21 +156,11 @@ function SearchPageContent(): React.ReactElement {
     }
   }, [searchValue]);
 
-  const [searchWorkerReady, setSearchWorkerReady] = useState(false);
-
-  useEffect(() => {
-    async function doFetchIndexes() {
-      if (
-        !Array.isArray(searchContextByPaths) ||
-        searchContext ||
-        useAllContextsWithNoSearchContext
-      ) {
-        await fetchIndexesByWorker(versionUrl, searchContext);
-      }
-      setSearchWorkerReady(true);
-    }
-    doFetchIndexes();
-  }, [searchContext, versionUrl]);
+  const handleRetry = useCallback(() => {
+    // The button goes away as the index loads, and the focus with it.
+    searchInputRef.current?.focus();
+    setRetries((count) => count + 1);
+  }, []);
 
   return (
     <React.Fragment>
@@ -161,6 +198,7 @@ function SearchPageContent(): React.ReactElement {
                 description: "The ARIA label and placeholder for search button",
               })}
               onChange={handleSearchInputChange}
+              ref={searchInputRef}
               value={searchQuery}
               autoComplete="off"
               autoFocus
@@ -212,9 +250,34 @@ function SearchPageContent(): React.ReactElement {
           ) : null}
         </div>
 
-        {!searchWorkerReady && searchQuery && (
+        {indexState === "loading" && searchQuery && (
           <div>
             <LoadingRing />
+          </div>
+        )}
+
+        {indexState === "failed" && searchQuery && (
+          <div role="alert">
+            <p>
+              {translate({
+                id: "theme.SearchPage.indexNotLoaded",
+                message: "The search index could not be loaded.",
+                description:
+                  "What the search page says when its index did not load",
+              })}
+            </p>
+            <button
+              type="button"
+              className="button button--secondary button--sm"
+              onClick={handleRetry}
+            >
+              {translate({
+                id: "theme.SearchPage.retry",
+                message: "Try again",
+                description:
+                  "The label of the button that loads the search index again",
+              })}
+            </button>
           </div>
         )}
 
