@@ -84,6 +84,31 @@ interface TemplateProps {
   isEmpty: boolean;
 }
 
+/** The index the field asked for last, and how far it is. */
+interface IndexLoad {
+  versionUrl: string;
+  searchContext: string;
+  state: "loading" | "done" | "failed";
+}
+
+/**
+ * The first of the search contexts a page lies in, or "" where it lies in none. As
+ * for the indexes, the path of a context starts at the base URL in every version.
+ */
+function findSearchContext(pathname: string, baseUrl: string): string {
+  if (!Array.isArray(searchContextByPaths) || !pathname.startsWith(baseUrl)) {
+    return "";
+  }
+  const uri = pathname.substring(baseUrl.length);
+  for (const _path of searchContextByPaths) {
+    const path = typeof _path === "string" ? _path : _path.path;
+    if (uri === path || uri.startsWith(`${path}/`)) {
+      return path;
+    }
+  }
+  return "";
+}
+
 export default function SearchBar({
   handleSearchBarToggle,
 }: SearchBarProps): ReactElement {
@@ -107,11 +132,9 @@ export default function SearchBar({
   const history = useHistory();
   const location = useLocation();
   const searchBarRef = useRef<HTMLInputElement>(null);
-  const indexStateMap = useRef(new Map<string, "loading" | "done">());
-  // Should the input be focused after the index is loaded?
-  const focusAfterIndexLoaded = useRef(false);
-  // Whether a key or a pointer acts in the current task.
-  const readerActs = useRef(false);
+  const lastLoad = useRef<IndexLoad | null>(null);
+  // Whether autocomplete.js is moving the field in the page.
+  const fieldMoves = useRef(false);
   const [loading, setLoading] = useState(false);
   const [inputChanged, setInputChanged] = useState(false);
   const [inputValue, setInputValue] = useState("");
@@ -119,57 +142,62 @@ export default function SearchBar({
   const askAIWidgetRef = useRef<any>(null);
   const [AskAIWidgetComponent, setAskAIWidgetComponent] = useState<any>(null);
 
-  const prevSearchContext = useRef<string>("");
-  const [searchContext, setSearchContext] = useState<string>("");
-  const prevVersionUrl = useRef<string>(baseUrl);
-  useEffect(() => {
-    if (!Array.isArray(searchContextByPaths)) {
-      if (prevVersionUrl.current !== versionUrl) {
-        // Reset index state map once version url is changed.
-        indexStateMap.current.delete("");
-        prevVersionUrl.current = versionUrl;
-      }
-      return;
-    }
-    let nextSearchContext = "";
-    if (location.pathname.startsWith(versionUrl)) {
-      const uri = location.pathname.substring(versionUrl.length);
-      let matchedPath: string | undefined;
-      for (const _path of searchContextByPaths) {
-        const path = typeof _path === "string" ? _path : _path.path;
-        if (uri === path || uri.startsWith(`${path}/`)) {
-          matchedPath = path;
-          break;
-        }
-      }
-      if (matchedPath) {
-        nextSearchContext = matchedPath;
-      }
-    }
-    if (prevSearchContext.current !== nextSearchContext) {
-      // Reset index state map once search context is changed.
-      indexStateMap.current.delete(nextSearchContext);
-      prevSearchContext.current = nextSearchContext;
-    }
-    setSearchContext(nextSearchContext);
-  }, [location.pathname, versionUrl]);
+  // The server renders 404.html without the address a reader opens it under, so no
+  // page has a context before it is hydrated.
+  const searchContext = isBrowser
+    ? findSearchContext(location.pathname, baseUrl)
+    : "";
 
   const hidden =
     !!hideSearchBarWithNoSearchContext &&
     Array.isArray(searchContextByPaths) &&
     searchContext === "";
 
-  const loadIndex = useCallback(async () => {
-    if (hidden || indexStateMap.current.get(searchContext)) {
-      // Do not load the index (again) if its already loaded or in the process of being loaded.
+  // autocomplete.js takes the field out of the page and puts it back, as it builds
+  // its list and as it takes the list off. The focus goes with that, and Chrome
+  // reports a blur. The function this returns ends the move and gives the field its
+  // focus back. Until then, neither a blur nor a focus is the reader's.
+  const startFieldMove = useCallback((): (() => void) => {
+    const input = searchBarRef.current;
+    const focused = input === document.activeElement ? input : null;
+    fieldMoves.current = true;
+    return () => {
+      focused?.focus({ preventScroll: true });
+      fieldMoves.current = false;
+    };
+  }, []);
+
+  const removeList = useCallback((): void => {
+    if (!search.current) {
       return;
     }
-    indexStateMap.current.set(searchContext, "loading");
-    search.current?.autocomplete.destroy();
+    // `destroy()` leaves the handlers this component has added.
+    search.current.off("autocomplete:selected autocomplete:closed");
+    const endFieldMove = startFieldMove();
+    search.current.autocomplete.destroy();
+    endFieldMove();
     // Destroying the same instance twice throws.
     search.current = null;
     // `destroy()` restores the attributes autocomplete.js set itself, not this one.
     searchBarRef.current?.removeAttribute("aria-controls");
+  }, [startFieldMove]);
+
+  const loadIndex = useCallback(async () => {
+    const last = lastLoad.current;
+    if (
+      !isBrowser ||
+      hidden ||
+      (last &&
+        last.state !== "failed" &&
+        last.versionUrl === versionUrl &&
+        last.searchContext === searchContext)
+    ) {
+      // Do not load the index (again) if its already loaded or in the process of being loaded.
+      return;
+    }
+    const load: IndexLoad = { versionUrl, searchContext, state: "loading" };
+    lastLoad.current = load;
+    removeList();
     setLoading(true);
 
     let loaded: [any, Awaited<ReturnType<typeof fetchOpenAskAI>>, void];
@@ -180,10 +208,17 @@ export default function SearchBar({
         fetchIndexesByWorker(versionUrl, searchContext),
       ]);
     } catch (error) {
-      // The next focus or the next key loads it again.
-      indexStateMap.current.delete(searchContext);
-      setLoading(false);
-      console.error(error);
+      if (lastLoad.current === load) {
+        // The next focus or the next key loads it again.
+        load.state = "failed";
+        setLoading(false);
+        console.error(error);
+      }
+      return;
+    }
+    const input = searchBarRef.current;
+    if (lastLoad.current !== load || !input) {
+      // The page searches another index by now, or the field is gone.
       return;
     }
     const [autoComplete, openAskAIModule] = loaded;
@@ -272,6 +307,7 @@ export default function SearchBar({
       return a;
     };
 
+    const endFieldMove = startFieldMove();
     search.current = autoComplete(
       searchBarRef.current,
       {
@@ -374,30 +410,59 @@ export default function SearchBar({
       .on("autocomplete:closed", () => {
         searchBarRef.current?.blur();
       });
+    endFieldMove();
 
     // autocomplete.js names its listbox with `aria-owns`, the pattern of ARIA 1.1.
     // ARIA 1.2 asks a combobox for `aria-controls`, so the field names it there too.
-    const listboxId = searchBarRef.current?.getAttribute("aria-owns");
+    const listboxId = input.getAttribute("aria-owns");
     if (listboxId) {
-      searchBarRef.current?.setAttribute("aria-controls", listboxId);
+      input.setAttribute("aria-controls", listboxId);
     }
 
-    indexStateMap.current.set(searchContext, "done");
+    load.state = "done";
     setLoading(false);
 
-    if (focusAfterIndexLoaded.current) {
-      const input = searchBarRef.current as HTMLInputElement;
+    if (document.activeElement === input) {
       if (input.value) {
         search.current?.autocomplete.open();
       }
-      input.focus();
       // On small screens the input is collapsed by default; after expanding via
       // focus, move the caret to the end so backspace works as expected.
       if (window.matchMedia("(max-width: 576px)").matches) {
         input.setSelectionRange(input.value.length, input.value.length);
       }
     }
-  }, [hidden, searchContext, versionUrl, baseUrl, history]);
+  }, [
+    isBrowser,
+    hidden,
+    searchContext,
+    versionUrl,
+    baseUrl,
+    history,
+    startFieldMove,
+    removeList,
+  ]);
+
+  useEffect(() => {
+    const last = lastLoad.current;
+    if (
+      last &&
+      (last.versionUrl !== versionUrl || last.searchContext !== searchContext)
+    ) {
+      // The page searches another index now, so the list goes, or the load that was to
+      // bring one. With the next focus it would go too late: autocomplete.js answers
+      // that focus as well, and what it puts off until later fails without its list.
+      lastLoad.current = null;
+      removeList();
+      setLoading(false);
+    }
+    // A field that has the focus already needs the index of its page as well: one the
+    // reader went to before the page was hydrated, or stays in while the page changes.
+    const input = searchBarRef.current;
+    if (input && document.activeElement === input) {
+      loadIndex();
+    }
+  }, [loadIndex, removeList, searchContext, versionUrl]);
 
   useEffect(() => {
     if (!Mark) {
@@ -432,7 +497,9 @@ export default function SearchBar({
   const [focused, setFocused] = useState(false);
 
   const onInputFocus = useCallback(() => {
-    focusAfterIndexLoaded.current = true;
+    if (fieldMoves.current) {
+      return;
+    }
     loadIndex();
     setFocused(true);
     handleSearchBarToggle?.(true);
@@ -450,9 +517,8 @@ export default function SearchBar({
   }, [handleSearchBarToggle, loadIndex]);
 
   const onInputBlur = useCallback(() => {
-    // The reader left the field, so the index that loads later takes no focus back.
-    if (readerActs.current) {
-      focusAfterIndexLoaded.current = false;
+    if (fieldMoves.current) {
+      return;
     }
     setFocused(false);
     handleSearchBarToggle?.(false);
@@ -468,21 +534,15 @@ export default function SearchBar({
       if (event.target.value) {
         setInputChanged(true);
       }
-      // Loads nothing unless the load that came with the focus has failed.
-      loadIndex();
+      if (lastLoad.current?.state === "failed") {
+        // The load that came with the focus.
+        loadIndex();
+      }
     },
     [loadIndex]
   );
 
   useEffect(() => {
-    // A blur in the same task as a key or a pointer is the reader leaving the
-    // field, not autocomplete.js moving the field in the page.
-    const act = (): void => {
-      readerActs.current = true;
-      setTimeout(() => {
-        readerActs.current = false;
-      }, 0);
-    };
     // autocomplete.js takes a plain Tab as picking the suggestion under its
     // cursor and goes to that page. Before it reads the Tab, the cursor comes
     // off that suggestion the way the library takes it off itself, so the Tab
@@ -506,16 +566,9 @@ export default function SearchBar({
       cursor?.classList.remove(styles.cursor);
       cursor?.removeAttribute("aria-selected");
     };
-    const types = ["keydown", "pointerdown", "mousedown", "touchstart"];
-    for (const type of types) {
-      window.addEventListener(type, act, true);
-    }
     // Capturing on the window runs before the library's listener on the field.
     window.addEventListener("keydown", tabLeaves, true);
     return () => {
-      for (const type of types) {
-        window.removeEventListener(type, act, true);
-      }
       window.removeEventListener("keydown", tabLeaves, true);
     };
   }, []);
@@ -532,8 +585,6 @@ export default function SearchBar({
         setInputValue(domValue);
       }
       if (searchBar && document.activeElement === searchBar) {
-        focusAfterIndexLoaded.current = true;
-        loadIndex();
         setFocused(true);
         handleSearchBarToggle?.(true);
       }

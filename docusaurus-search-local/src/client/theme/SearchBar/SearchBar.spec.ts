@@ -1,0 +1,293 @@
+import { act, createElement } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { SearchDocumentType } from "../../../shared/interfaces";
+import { fetchIndexesByWorker, searchByWorker } from "../searchByWorker";
+import SearchBar from "./SearchBar";
+
+const mockSite = {
+  hydrated: true,
+  history: { push: jest.fn() },
+  location: { pathname: "/", search: "", hash: "" },
+  version: undefined as { path: string; isLast: boolean } | undefined,
+};
+
+jest.mock("./icons");
+jest.mock("../../utils/proxiedGeneratedConstants");
+jest.mock("../../utils/proxiedGenerated", () => ({
+  Mark: null,
+  searchBarShortcut: false,
+  searchBarPosition: "right",
+  searchContextByPaths: ["docs", { label: "Community", path: "community" }],
+  hideSearchBarWithNoSearchContext: false,
+  useAllContextsWithNoSearchContext: false,
+  explicitSearchResultPath: false,
+  searchResultContextMaxLength: 50,
+  askAi: null,
+}));
+jest.mock("../searchByWorker", () => ({
+  fetchIndexesByWorker: jest.fn(),
+  searchByWorker: jest.fn(),
+}));
+jest.mock(
+  "@docusaurus/useDocusaurusContext",
+  () => () => ({
+    siteConfig: { baseUrl: "/" },
+    i18n: { currentLocale: "en" },
+  }),
+  { virtual: true }
+);
+jest.mock("@docusaurus/useIsBrowser", () => () => mockSite.hydrated, {
+  virtual: true,
+});
+jest.mock(
+  "@docusaurus/router",
+  () => ({
+    useHistory: () => mockSite.history,
+    useLocation: () => mockSite.location,
+  }),
+  { virtual: true }
+);
+jest.mock(
+  "@docusaurus/plugin-content-docs/client",
+  () => ({
+    useActivePlugin: () => undefined,
+    useActiveVersion: () => mockSite.version,
+  }),
+  { virtual: true }
+);
+
+const fetchIndexes = fetchIndexesByWorker as jest.Mock;
+const search = searchByWorker as jest.Mock;
+
+const invoices = {
+  document: { i: 1, t: "Invoices", u: "/docs/invoices", b: ["Docs"] },
+  type: SearchDocumentType.Title,
+  page: false,
+  metadata: { invoices: { t: { position: [[0, 8]] } } },
+  tokens: ["invoices"],
+};
+
+/** A load that the case ends itself. */
+function held() {
+  let come: () => void = () => undefined;
+  let fail: (error: Error) => void = () => undefined;
+  const load = new Promise<void>((resolve, reject) => {
+    come = resolve;
+    fail = reject;
+  });
+  return { load, come, fail };
+}
+
+// A browser takes the focus from a field that leaves the page. Chrome reports that
+// as a blur. Safari and Firefox do not, and neither does jsdom.
+function reportBlurAsChrome(): void {
+  for (const name of ["removeChild", "insertBefore"] as const) {
+    const original = Node.prototype[name] as (...args: unknown[]) => any;
+    jest
+      .spyOn(Node.prototype, name)
+      .mockImplementation(function (this: Node, ...args: any[]) {
+        const focused = document.activeElement as HTMLElement;
+        if (
+          focused !== document.body &&
+          args[0].isConnected &&
+          args[0].contains(focused)
+        ) {
+          focused.blur();
+        }
+        return original.apply(this, args);
+      });
+  }
+}
+
+describe("SearchBar", () => {
+  const container = document.createElement("div");
+  const toggle = jest.fn();
+  let root: Root;
+
+  /** Something the reader or the network does, and the page until it is at rest. */
+  const step = (happens: () => void) =>
+    act(async () => {
+      happens();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+  const open = (pathname: string) =>
+    step(() => {
+      mockSite.location = { ...mockSite.location, pathname };
+      root.render(
+        createElement(SearchBar, {
+          isSearchBarExpanded: false,
+          handleSearchBarToggle: toggle,
+        })
+      );
+    });
+
+  const field = () => container.querySelector("input") as HTMLInputElement;
+  const lists = () => container.querySelectorAll('[role="listbox"]');
+
+  const type = (words: string) =>
+    step(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(field(), words);
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  beforeAll(() => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    window.matchMedia = (() => ({ matches: false })) as any;
+    document.body.append(container);
+  });
+
+  beforeEach(() => {
+    mockSite.hydrated = true;
+    mockSite.version = undefined;
+    fetchIndexes.mockReset().mockResolvedValue(undefined);
+    search.mockReset().mockResolvedValue([invoices]);
+    toggle.mockClear();
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await step(() => root.unmount());
+    jest.restoreAllMocks();
+  });
+
+  test("loads nothing before the page is hydrated, and then the index of its page", async () => {
+    mockSite.hydrated = false;
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    expect(fetchIndexes).not.toHaveBeenCalled();
+    mockSite.hydrated = true;
+    await open("/docs/invoices");
+    expect(fetchIndexes.mock.calls).toEqual([["/", "docs"]]);
+    expect(lists()).toHaveLength(1);
+  });
+
+  test("has one list, of the page it is on, when the page changes while an index loads", async () => {
+    const docs = held();
+    const community = held();
+    fetchIndexes
+      .mockReturnValueOnce(docs.load)
+      .mockReturnValueOnce(community.load);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await open("/community/events");
+    await step(() => community.come());
+    await step(() => docs.come());
+    expect(lists()).toHaveLength(1);
+    await type("invoices");
+    expect(search).toHaveBeenLastCalledWith("/", "community", "invoices", 8);
+  });
+
+  test("keeps the list of its page when an earlier index fails late", async () => {
+    const report = jest.spyOn(console, "error").mockImplementation();
+    const docs = held();
+    fetchIndexes.mockReturnValueOnce(docs.load);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await open("/community/events");
+    await step(() => docs.fail(new Error("lost")));
+    await type("invoices");
+    expect(fetchIndexes).toHaveBeenCalledTimes(2);
+    expect(lists()).toHaveLength(1);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  test("asks again with a key only after its index did not load", async () => {
+    const report = jest.spyOn(console, "error").mockImplementation();
+    const docs = held();
+    fetchIndexes.mockReturnValueOnce(docs.load);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("inv");
+    expect(fetchIndexes).toHaveBeenCalledTimes(1);
+    await step(() => docs.fail(new Error("lost")));
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(lists()).toHaveLength(0);
+    await type("invoices");
+    expect(fetchIndexes).toHaveBeenCalledTimes(2);
+    expect(lists()).toHaveLength(1);
+  });
+
+  test("takes its list off as the page changes, not with the next focus", async () => {
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await step(() => field().blur());
+    await open("/community/events");
+    expect(lists()).toHaveLength(0);
+    // The library answers this focus as well where the field has a list, and an error
+    // in what it puts off until later fails the case.
+    await step(() => field().focus());
+    expect(lists()).toHaveLength(1);
+  });
+
+  test("loads the index its context has in the version of its page", async () => {
+    mockSite.version = { path: "/docs/1.0", isLast: false };
+    await open("/docs/1.0/invoices");
+    await step(() => field().focus());
+    await step(() => field().blur());
+    mockSite.version = { path: "/docs/2.0", isLast: false };
+    await open("/docs/2.0/invoices");
+    await step(() => field().focus());
+    expect(fetchIndexes.mock.calls).toEqual([
+      ["/docs/1.0/", "docs"],
+      ["/docs/2.0/", "docs"],
+    ]);
+  });
+
+  test("goes to a chosen page once, also after a change of the context", async () => {
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await open("/community/events");
+    await type("invoices");
+    await step(() =>
+      container.querySelector<HTMLElement>(".suggestion")?.click()
+    );
+    expect(mockSite.history.push.mock.calls).toEqual([["/docs/invoices"]]);
+  });
+
+  test.each([
+    ["Chrome", reportBlurAsChrome],
+    ["Safari and Firefox", () => undefined],
+  ])("keeps the focus as its list comes and goes in %s", async (_name, set) => {
+    set();
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    expect(lists()).toHaveLength(1);
+    expect(document.activeElement).toBe(field());
+
+    const community = held();
+    fetchIndexes.mockReturnValueOnce(community.load);
+    await open("/community/events");
+    expect(lists()).toHaveLength(0);
+    expect(document.activeElement).toBe(field());
+    await step(() => community.come());
+    expect(lists()).toHaveLength(1);
+    expect(document.activeElement).toBe(field());
+    expect(toggle.mock.calls).toEqual([[true]]);
+  });
+
+  test("takes no focus back from a reader who has left it", async () => {
+    const docs = held();
+    fetchIndexes.mockReturnValueOnce(docs.load);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await step(() => field().blur());
+    await step(() => docs.come());
+    expect(lists()).toHaveLength(1);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  test("builds no list on a field that has left the page", async () => {
+    const docs = held();
+    fetchIndexes.mockReturnValueOnce(docs.load);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await step(() => root.unmount());
+    // Nothing catches an error from here on, so one fails the case.
+    await step(() => docs.come());
+    expect(lists()).toHaveLength(0);
+  });
+});
