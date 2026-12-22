@@ -61,6 +61,18 @@ function useSearchQuery(): any {
     return searchParams;
   };
 
+  // Writes the address of the page, unless the reader is on the way to another one.
+  const replaceSearch = (searchParams: URLSearchParams): void => {
+    if (
+      history.action === "REPLACE" ||
+      history.location.key === location.key
+    ) {
+      history.replace({
+        search: searchParams.toString(),
+      });
+    }
+  };
+
   return {
     searchQuery: field.query,
     setSearchQuery: (query: string) => {
@@ -72,28 +84,15 @@ function useSearchQuery(): any {
     searchVersion,
     updateSearchPath: (searchValue: string) => {
       const written = new URLSearchParams(history.location.search);
-      if ((written.get(SEARCH_PARAM_QUERY) || "") === searchValue) {
-        // Docusaurus scrolls to the top after a navigation to the same address.
-        return;
+      // Docusaurus scrolls to the top after a navigation to the same address.
+      if ((written.get(SEARCH_PARAM_QUERY) || "") !== searchValue) {
+        replaceSearch(getSearchParams(searchValue));
       }
-      if (
-        history.action !== "REPLACE" &&
-        history.location.key !== location.key
-      ) {
-        // The reader is on the way to another page.
-        return;
-      }
-      const searchParams = getSearchParams(searchValue);
-      history.replace({
-        search: searchParams.toString(),
-      });
     },
     updateSearchContext: (value: string) => {
       const searchParams = new URLSearchParams(history.location.search);
       searchParams.set(SEARCH_PARAM_CONTEXT, value);
-      history.replace({
-        search: searchParams.toString(),
-      });
+      replaceSearch(searchParams);
     },
     generateSearchPageLink: (searchValue: string) => {
       const searchParams = getSearchParams(searchValue);

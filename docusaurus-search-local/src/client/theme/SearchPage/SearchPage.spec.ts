@@ -240,13 +240,15 @@ describe("SearchPage", () => {
     });
 
     test("writes nothing into the address of a page the reader is on the way to", async () => {
-      await go("PUSH", "q=invoices");
+      options.searchContextByPaths = ["docs", "community"];
+      await go("PUSH", "q=invoices&ctx=docs");
       mockRouter.history.action = "PUSH";
       mockRouter.history.location = {
         ...at(""),
         pathname: "/docs/invoices",
       };
       await type("invoices and");
+      await put(select(), "community", "change");
       expect(mockRouter.history.replace).not.toHaveBeenCalled();
     });
   });
