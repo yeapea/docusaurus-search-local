@@ -3039,6 +3039,8 @@ __metadata:
     lunr: "npm:^2.3.9"
     lunr-languages: "npm:^1.4.0"
     mark.js: "npm:^8.11.1"
+    react: "npm:^19.0.0"
+    react-dom: "npm:^19.0.0"
     rimraf: "npm:^3.0.2"
     tslib: "npm:^2.4.0"
     typescript: "npm:~5.2.2"
