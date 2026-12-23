@@ -40,15 +40,16 @@ export function wordsPastStem(
 ): string[] {
   const { invertedIndex } = index as unknown as PlacesOfWords;
   const letters = withoutAccents(typed);
-  // No stemmer adds an accent to a stem but to its last letter, which is left out
-  // below, so for letters without one the stems are read as they are. An index can
-  // have tens of thousands of them.
-  const read = letters === typed ? (stem: string) => stem : withoutAccents;
+  // An index can have tens of thousands of stems, and a stemmer adds an accent to the
+  // last letter alone, as the Turkish one makes `uç` of `ucunda`. A stem of more than
+  // two letters is read without its last one, so it stays as it is for letters that
+  // have no accent either.
+  const plain = letters === typed;
   const stems = Object.keys(invertedIndex).filter((stem) => {
     if (beginnings.some((beginning) => stem.startsWith(beginning))) {
       return false;
     }
-    const start = read(stem);
+    const start = plain && stem.length > 2 ? stem : withoutAccents(stem);
     return letters.startsWith(start.length > 2 ? start.slice(0, -1) : start);
   });
   const texts = new Map(documents.map(({ i, t }) => [i.toString(), t]));

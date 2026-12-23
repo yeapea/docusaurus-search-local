@@ -169,10 +169,12 @@ describe("SearchWorker", () => {
   });
 
   // The German index has the first word as `ander`, the French one the second as
-  // `élément`, whose stemmer makes `élem` of the first four letters.
+  // `élément`, whose stemmer makes `élem` of the first four letters, and the Turkish
+  // one the third as `uç`.
   test.each([
     ["änderung", "de", "Änderung einer Rechnung"],
     ["éléments", "fr", "Éléments de la facture"],
+    ["ucunda", "tr", "Satırın ucunda"],
   ])("finds %s at each of its letters (%s)", async (word, language, page) => {
     // The modules take on one language for good, so this one gets new ones.
     jest.resetModules();
