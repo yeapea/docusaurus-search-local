@@ -40,8 +40,9 @@ export function wordsPastStem(
 ): string[] {
   const { invertedIndex } = index as unknown as PlacesOfWords;
   const letters = withoutAccents(typed);
-  // No stemmer adds an accent, so for letters without one the stems are read as
-  // they are. An index can have tens of thousands of them.
+  // No stemmer adds an accent to a stem but to its last letter, which is left out
+  // below, so for letters without one the stems are read as they are. An index can
+  // have tens of thousands of them.
   const read = letters === typed ? (stem: string) => stem : withoutAccents;
   const stems = Object.keys(invertedIndex).filter((stem) => {
     if (beginnings.some((beginning) => stem.startsWith(beginning))) {
