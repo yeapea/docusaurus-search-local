@@ -46,8 +46,16 @@ jest.mock("@docusaurus/Head", () => () => undefined, { virtual: true });
 jest.mock(
   "@docusaurus/Link",
   () =>
-    ({ to, ...rest }: { to: string }) =>
-      jest.requireActual("react").createElement("a", { ...rest, href: to }),
+    ({ to, onClick, ...rest }: any) =>
+      jest.requireActual("react").createElement("a", {
+        ...rest,
+        href: to,
+        onClick: (event: Event) => {
+          onClick?.(event);
+          // The router goes to the page, not the browser.
+          event.preventDefault();
+        },
+      }),
   { virtual: true }
 );
 jest.mock(
@@ -133,6 +141,7 @@ describe("SearchPage", () => {
   };
 
   const field = () => container.querySelector("input") as HTMLInputElement;
+  const result = () => container.querySelector("article a") as HTMLElement;
   const select = () => container.querySelector("select") as HTMLSelectElement;
   const status = () => container.querySelector('[role="status"]')?.textContent;
   const alert = () => container.querySelector('[role="alert"]');
@@ -303,6 +312,27 @@ describe("SearchPage", () => {
       await go("POP", "q=invoices");
       expect(titles()).toEqual(["invoices in the site"]);
       expect(ring()).toBeNull();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    test("puts the focus back on the result the reader comes back from", async () => {
+      await go("PUSH", "q=invoices");
+      await step(() => result().click());
+      await leave();
+      const focus = jest.spyOn(HTMLElement.prototype, "focus");
+      await go("POP", "q=invoices");
+      expect(document.activeElement).toBe(result());
+      // The browser scrolls to nothing, so the page stands where it stood.
+      expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    });
+
+    test("puts the focus into the field for a reader who asks again", async () => {
+      await go("PUSH", "q=invoices");
+      await step(() => result().click());
+      await leave();
+      await go("PUSH", "q=invoices");
+      expect(titles()).toEqual(["invoices in the site"]);
+      expect(document.activeElement).toBe(field());
     });
 
     test("shows none of other words or of another context", async () => {

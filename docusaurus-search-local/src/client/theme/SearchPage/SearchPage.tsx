@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useHistory } from "@docusaurus/router";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import useIsBrowser from "@docusaurus/useIsBrowser";
 import Layout from "@theme/Layout";
@@ -41,6 +42,8 @@ interface SearchAnswer {
   index: string;
   query: string;
   results: SearchResult[];
+  /** The document the reader has opened from the list. */
+  opened?: number;
 }
 
 // The answer the page showed last, kept while the site is open. A reader who comes
@@ -63,6 +66,7 @@ function SearchPageContent(): React.ReactElement {
   } = useDocusaurusContext();
 
   const isBrowser = useIsBrowser();
+  const history = useHistory();
   const { selectMessage } = usePluralForm();
   const {
     searchQuery,
@@ -80,6 +84,11 @@ function SearchPageContent(): React.ReactElement {
       ? lastAnswer
       : undefined
   );
+  // Whether the reader has come back to a list that is there at once. The focus
+  // then goes to the result they opened and not into the field: the browser scrolls
+  // to a field that takes the focus, and the page would not stand where they left
+  // it.
+  const [returned] = useState(answer !== undefined && history.action === "POP");
   // The index that was loaded last, or that did not load.
   const [indexLoad, setIndexLoad] = useState<
     { index: string; failed: boolean } | undefined
@@ -219,7 +228,7 @@ function SearchPageContent(): React.ReactElement {
               ref={searchInputRef}
               value={searchQuery}
               autoComplete="off"
-              autoFocus
+              autoFocus={!returned}
             />
           </div>
           {Array.isArray(searchContextByPaths) ? (
@@ -359,7 +368,11 @@ function SearchPageContent(): React.ReactElement {
         <section>
           {searchResults &&
             searchResults.map((item) => (
-              <SearchResultItem key={item.document.i} searchResult={item} />
+              <SearchResultItem
+                key={item.document.i}
+                searchResult={item}
+                returned={returned && item.document.i === answer?.opened}
+              />
             ))}
         </section>
       </main>
@@ -369,9 +382,19 @@ function SearchPageContent(): React.ReactElement {
 
 function SearchResultItem({
   searchResult: { document, type, page, tokens, metadata },
+  returned,
 }: {
   searchResult: SearchResult;
+  /** Whether the reader comes back from this result as the list appears. */
+  returned: boolean;
 }): React.ReactElement {
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (returned) {
+      linkRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
   const isTitle = type === SearchDocumentType.Title;
   const isKeywords = type === SearchDocumentType.Keywords;
   const isDescription = type === SearchDocumentType.Description;
@@ -399,7 +422,13 @@ function SearchResultItem({
     <article className={styles.searchResultItem}>
       <h2>
         <Link
+          ref={linkRef}
           to={document.u + search + (document.h || "")}
+          onClick={() => {
+            if (lastAnswer) {
+              lastAnswer.opened = document.i;
+            }
+          }}
           dangerouslySetInnerHTML={{
             __html:
               isContent || isDescriptionOrKeywords
