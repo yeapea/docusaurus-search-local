@@ -72,8 +72,8 @@ const refunds = {
   document: { i: 2, t: "Refunds", u: "/docs/refunds", b: ["Docs"] },
   type: SearchDocumentType.Title,
   page: false,
-  metadata: {},
-  tokens: ["invoices"],
+  metadata: { refunds: { t: { position: [[0, 7]] } } },
+  tokens: ["refunds"],
 };
 
 /** A load that the case ends itself. */
@@ -106,6 +106,22 @@ function reportBlurAsChrome(): void {
         return original.apply(this, args);
       });
   }
+}
+
+// A browser passes over an empty declaration in the text of a style. jsdom loses the
+// declaration after it, and autocomplete.js shows its list by adding ";display:block".
+function passOverEmptyDeclarations(): void {
+  const style = Object.getPrototypeOf(document.body.style);
+  const cssText = Object.getOwnPropertyDescriptor(style, "cssText");
+  jest
+    .spyOn(style, "cssText", "set")
+    .mockImplementation(function (this: CSSStyleDeclaration, text: any) {
+      const declarations = String(text).split(";");
+      cssText?.set?.call(
+        this,
+        declarations.filter((declaration) => declaration.trim()).join(";")
+      );
+    });
 }
 
 // A browser gives no focus to a field that the page does not show, and jsdom does.
@@ -202,6 +218,7 @@ describe("SearchBar", () => {
       searchBarShortcut: false,
       searchBarShortcutHint: false,
     });
+    passOverEmptyDeclarations();
     fetchIndexes.mockReset().mockResolvedValue(undefined);
     search.mockReset().mockResolvedValue([invoices]);
     toggle.mockClear();
