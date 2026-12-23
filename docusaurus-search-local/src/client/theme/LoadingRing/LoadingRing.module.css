@@ -25,6 +25,15 @@
     transparent transparent transparent;
 }
 
+/* A contrast theme gives a color to a transparent border as well. Each part would be a
+   whole ring there, and nothing would be seen to turn. */
+@media (forced-colors: active) {
+  .loadingRing div {
+    border-color: CanvasText transparent transparent transparent;
+    forced-color-adjust: none;
+  }
+}
+
 .loadingRing div:nth-child(1) {
   animation-delay: -0.45s;
 }
