@@ -248,6 +248,15 @@ html[data-theme="dark"] .noResultsIcon {
   text-decoration: underline;
 }
 
+/* A contrast theme replaces every color but its own, so there the entry under the
+   cursor takes those of a selection. */
+@media (forced-colors: active) {
+  .searchBar .dropdownMenu .cursor {
+    --search-local-highlight-color: Highlight;
+    --search-local-hit-active-color: HighlightText;
+  }
+}
+
 .searchBarContainer {
   margin-left: 16px;
 }
