@@ -249,11 +249,16 @@ html[data-theme="dark"] .noResultsIcon {
 }
 
 /* A contrast theme replaces every color but its own, so there the entry under the
-   cursor takes those of a selection. */
+   cursor takes those of a selection. Chrome and Edge also paint a plate in the color
+   of the page behind every text, and it would cover that background, unless the
+   element keeps its own colors. A link changes its color in a transition, through
+   colors the theme does not have, so here it changes at once. */
 @media (forced-colors: active) {
   .searchBar .dropdownMenu .cursor {
     --search-local-highlight-color: Highlight;
     --search-local-hit-active-color: HighlightText;
+    forced-color-adjust: none;
+    transition: none;
   }
 }
 
