@@ -352,6 +352,10 @@ export default function SearchBar({
       },
       [
         {
+          // What autocomplete.js puts into the field for a suggestion, and completes a
+          // word to. A result has no such text, and "undefined" stands in for it, so
+          // the library held the Tab key back after "un". The words stay as they are.
+          displayKey: () => input.value,
           source: async (
             input: string,
             callback: (output: SearchResult[]) => void

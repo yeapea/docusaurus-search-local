@@ -433,6 +433,24 @@ describe("SearchBar", () => {
     ).toEqual(["-1", "-1"]);
   });
 
+  test("holds no Tab back to complete a word", async () => {
+    // jsdom lays nothing out, and in a field without a width every word is too long
+    // to be completed.
+    jest
+      .spyOn(HTMLInputElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ width: 200 } as DOMRect);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    // The beginning of "undefined", which stands in for a text that is not there.
+    await type("un");
+    let passed = false;
+    await step(() => {
+      passed = press("Tab", 9, { cancelable: true });
+    });
+    expect(passed).toBe(true);
+    expect(field().value).toBe("un");
+  });
+
   test("leaves its cursor where it is until the mouse over its list moves", async () => {
     search.mockResolvedValue([invoices, refunds]);
     const mouse = (name: string, on: Element, screenX: number) =>
