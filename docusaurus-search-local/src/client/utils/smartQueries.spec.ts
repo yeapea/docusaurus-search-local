@@ -264,6 +264,17 @@ describe("smartQueries with fuzzy matching distance 2", () => {
   ])("smartQueries(%j) should work", (tokens, queries) => {
     expect(smartQueries(tokens).map(transformQuery)).toEqual(queries);
   });
+
+  test.each([
+    [21, ["", "", "~1", "~1", "~2", "~2"]],
+    [22, ["", "", "~1", "~1"]],
+    [101, ["", ""]],
+  ])("allows two mistakes in up to 21 letters (%d)", (length, distances) => {
+    const asked = smartQueries(["x".repeat(length)]).map((query) =>
+      transformQuery(query).keyword.replace(/^\+x+\*?/, "")
+    );
+    expect(asked).toEqual(distances);
+  });
 });
 
 function transformQuery(query: SmartQuery): TestQuery {

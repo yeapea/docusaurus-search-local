@@ -8,12 +8,16 @@ import {
 } from "./proxiedGeneratedConstants";
 
 /**
- * The longest word that is searched with a mistake in it as well. For each such
- * word lunr builds every form with one, and their number grows with the square of
- * its length. A longer word is not typed, it is pasted: a token, or JSON without
+ * How long a word may be to be searched with this many mistakes in it. For each such
+ * word lunr builds a graph of all the forms that hold them. It grows with the square of
+ * the word's length for one mistake, with the cube for two, and so on. So 100 letters
+ * may hold one, 21 two and 10 three, and the graphs for these are of about one size. A
+ * word of more than 100 letters is not typed, it is pasted: a token, or JSON without
  * spaces.
  */
-const MAX_LENGTH_WITH_MISTAKES = 100;
+function longestWithMistakes(mistakes: number): number {
+  return Math.floor(100 ** (2 / (mistakes + 1)));
+}
 
 /**
  * Get all possible queries for a list of tokens.
@@ -122,7 +126,7 @@ function termsToQueries(
         const distance =
           editDistance > 0 &&
           item.value.length > editDistance &&
-          item.value.length <= MAX_LENGTH_WITH_MISTAKES
+          item.value.length <= longestWithMistakes(editDistance)
             ? editDistance
             : undefined;
         return {
