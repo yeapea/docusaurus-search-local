@@ -11,18 +11,23 @@ require(`lunr-languages/lunr.ja`)(lunr);
 import { tokenize } from "./tokenize";
 
 describe("tokenize", () => {
-  test.each<[string, string[]]>([["Hello-World", ["hello", "world"]]])(
-    "tokenize('%s', ['en']) should return %j",
-    (text, tokens) => {
-      expect(tokenize(text, ["en"])).toEqual(tokens);
-    }
-  );
+  test.each<[string, string[]]>([
+    ["Hello-World", ["hello", "world"]],
+    ["charge()", ["charge"]],
+    [`"webhooks", $fillable.`, ["webhooks", "fillable"]],
+    ["$user->charge();", ["user", "charge"]],
+    ["Money::fromDecimal()", ["money::fromdecimal"]],
+    ["?! -> …", []],
+  ])("tokenize('%s', ['en']) should return %j", (text, tokens) => {
+    expect(tokenize(text, ["en"])).toEqual(tokens);
+  });
 
   test.each<[string, string[]]>([
     [
       "População portuguesa é composta",
       ["população", "portuguesa", "é", "composta"],
     ],
+    ["“É composta!”", ["é", "composta"]],
   ])("tokenize('%s', ['en', 'pt']) should return %j", (text, tokens) => {
     expect(tokenize(text, ["en", "pt"])).toEqual(tokens);
   });

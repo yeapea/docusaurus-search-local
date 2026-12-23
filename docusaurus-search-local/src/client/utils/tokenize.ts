@@ -1,5 +1,8 @@
 import lunr from "lunr";
 
+/** What stands around a word and is no letter, digit or underscore. */
+const MARKS_AROUND = /^[^\p{L}\p{M}\p{N}_]+|[^\p{L}\p{M}\p{N}_]+$/gu;
+
 /**
  * Split a sentence to tokens.
  *
@@ -16,5 +19,9 @@ export function tokenize(text: string, language: string[]): string[] {
       .map((token) => token.toString());
   }
 
-  return text.toLowerCase().match(/[^-\s]+/g) || [];
+  // The index holds a word without the marks around it, `charge` for
+  // `charge()`, so a searched word is read without them as well.
+  return (text.toLowerCase().match(/[^-\s]+/g) || [])
+    .map((word) => word.replace(MARKS_AROUND, ""))
+    .filter((word) => word.length > 0);
 }
