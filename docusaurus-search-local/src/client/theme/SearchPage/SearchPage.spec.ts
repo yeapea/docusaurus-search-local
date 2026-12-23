@@ -1,5 +1,5 @@
 import { act, createElement } from "react";
-import { createRoot, Root } from "react-dom/client";
+import { createRoot, hydrateRoot, Root } from "react-dom/client";
 import { SearchDocumentType } from "../../../shared/interfaces";
 import { fetchIndexesByWorker, searchByWorker } from "../searchByWorker";
 import SearchPage from "./SearchPage";
@@ -197,6 +197,24 @@ describe("SearchPage", () => {
       expect(titles()).toEqual(["invoices in the site"]);
       expect(fetchIndexes).toHaveBeenCalledTimes(1);
       expect(mockRouter.history.replace).not.toHaveBeenCalled();
+    });
+
+    test("keeps what was typed before the page was hydrated", async () => {
+      // The page as the server sends it, which is also its first render in a browser.
+      mockRouter.hydrated = false;
+      await go("POP", "q=invoices");
+      const html = container.innerHTML;
+      await step(() => root.unmount());
+      container.innerHTML = html;
+      field().value = "refunds";
+      await step(() => {
+        root = hydrateRoot(container, createElement(SearchPage));
+      });
+      mockRouter.hydrated = true;
+      await handOn();
+      expect(field().value).toBe("refunds");
+      expect(titles()).toEqual(["refunds in the site"]);
+      expect(mockRouter.history.location.search).toBe("?q=refunds");
     });
 
     test("keeps what the reader types while an earlier address is on its way", async () => {

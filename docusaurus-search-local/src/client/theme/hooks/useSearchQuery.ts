@@ -34,12 +34,16 @@ function useSearchQuery(): any {
   // The words in the field. The page writes them into its address, and the router
   // hands that address on a moment later, when the reader may have typed on. So an
   // address decides what the field says only where the page has not written it: as
-  // the page opens, and after a link or a step through the history.
+  // the page opens, and after a link or a step through the history. Words that were
+  // typed before the page knew its address stay as well.
   const address = isBrowser ? location : null;
   const [field, setField] = useState({ address, query: searchValue });
   if (field.address !== address) {
-    const written = field.address !== null && history.action === "REPLACE";
-    setField({ address, query: written ? field.query : searchValue });
+    const typed =
+      field.address === null
+        ? field.query !== ""
+        : history.action === "REPLACE";
+    setField({ address, query: typed ? field.query : searchValue });
   }
 
   const contexts = (searchContextByPaths || []).map((item) =>
