@@ -36,6 +36,7 @@ import { normalizeContextByPath } from "../../utils/normalizeContextByPath";
 import { searchResultLimits } from "../../utils/proxiedGeneratedConstants";
 import { parseKeymap, matchesKeymap, getKeymapHints } from "../../utils/keymap";
 import { isMacPlatform } from "../../utils/platform";
+import { entryUnderCursor, listOf, useListCursor } from "./useListCursor";
 
 import styles from "./SearchBar.module.css";
 
@@ -306,6 +307,10 @@ export default function SearchBar({
       // only own options, so the link is one; its text gives the option its name.
       a.setAttribute("role", "option");
       a.setAttribute("aria-selected", "false");
+      // Like a suggestion, it is reached with the arrow keys while the focus stays in
+      // the field, which names the entry under the cursor by its id.
+      a.id = `${styles.hitFooter}-link`;
+      a.tabIndex = -1;
       a.addEventListener("click", (e) => {
         if (!e.ctrlKey && !e.metaKey) {
           e.preventDefault();
@@ -391,26 +396,30 @@ export default function SearchBar({
     )
       .on(
         "autocomplete:selected",
-        function (
-          event: any,
-          { document: { u, h }, type, tokens }: SearchResult
-        ) {
-          if (type === SearchDocumentType.AskAI && askAi) {
+        function (event: any, result?: SearchResult) {
+          if (result?.type === SearchDocumentType.AskAI && askAi) {
             searchBarRef.current?.blur();
-            askAIWidgetRef.current?.openWithNewSession(tokens.join(""));
+            askAIWidgetRef.current?.openWithNewSession(result.tokens.join(""));
             return;
           }
 
-          let url = u;
-          if (Mark && tokens.length > 0) {
-            const params = new URLSearchParams();
-            for (const token of tokens) {
-              params.append(SEARCH_PARAM_HIGHLIGHT, token);
+          let url: string;
+          if (result) {
+            const { document, tokens } = result;
+            url = document.u;
+            if (Mark && tokens.length > 0) {
+              const params = new URLSearchParams();
+              for (const token of tokens) {
+                params.append(SEARCH_PARAM_HIGHLIGHT, token);
+              }
+              url += `?${params.toString()}`;
             }
-            url += `?${params.toString()}`;
-          }
-          if (h) {
-            url += h;
+            if (document.h) {
+              url += document.h;
+            }
+          } else {
+            // Enter with the cursor on the link to all results, which is no result.
+            url = entryUnderCursor(listOf(input))?.getAttribute("href") ?? "";
           }
           if (opensNewTab.current) {
             // The page stays, and so does the list, for the next suggestion.
@@ -571,36 +580,7 @@ export default function SearchBar({
     [loadIndex]
   );
 
-  useEffect(() => {
-    // autocomplete.js takes a plain Tab as picking the suggestion under its
-    // cursor and goes to that page. Before it reads the Tab, the cursor comes
-    // off that suggestion the way the library takes it off itself, so the Tab
-    // moves the focus on, and leaving the field closes the list.
-    const tabLeaves = (event: KeyboardEvent): void => {
-      const input = searchBarRef.current;
-      if (
-        event.key !== "Tab" ||
-        event.shiftKey ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        !input ||
-        event.target !== input
-      ) {
-        return;
-      }
-      const cursor = document
-        .getElementById(input.getAttribute("aria-owns") ?? "")
-        ?.querySelector(`.${styles.cursor}`);
-      cursor?.classList.remove(styles.cursor);
-      cursor?.removeAttribute("aria-selected");
-    };
-    // Capturing on the window runs before the library's listener on the field.
-    window.addEventListener("keydown", tabLeaves, true);
-    return () => {
-      window.removeEventListener("keydown", tabLeaves, true);
-    };
-  }, []);
+  useListCursor(searchBarRef);
 
   useEffect(() => {
     // autocomplete.js does not say which keys were held as a suggestion was chosen.

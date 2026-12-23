@@ -68,6 +68,14 @@ const invoices = {
   tokens: ["invoices"],
 };
 
+const refunds = {
+  document: { i: 2, t: "Refunds", u: "/docs/refunds", b: ["Docs"] },
+  type: SearchDocumentType.Title,
+  page: false,
+  metadata: {},
+  tokens: ["invoices"],
+};
+
 /** A load that the case ends itself. */
 function held() {
   let come: () => void = () => undefined;
@@ -148,15 +156,24 @@ describe("SearchBar", () => {
     );
   const auxClick = (on: HTMLElement, button: number) =>
     on.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button }));
-  const enter = (held: KeyboardEventInit) =>
+  const press = (key: string, keyCode: number, held?: KeyboardEventInit) =>
     field().dispatchEvent(
-      new KeyboardEvent("keydown", {
-        bubbles: true,
-        key: "Enter",
-        keyCode: 13,
-        ...held,
-      })
+      new KeyboardEvent("keydown", { bubbles: true, key, keyCode, ...held })
     );
+  const enter = (held: KeyboardEventInit) => press("Enter", 13, held);
+  const arrowDown = () => press("ArrowDown", 40);
+  const arrowUp = () => press("ArrowUp", 38);
+
+  /** What the entry under the cursor says, where the field names it as chosen. */
+  const chosen = () => {
+    const entries = container.querySelectorAll('[aria-selected="true"]');
+    const [entry] = Array.from(entries);
+    return entries.length === 1 &&
+      entry.classList.contains("cursor") &&
+      entry.id === field().getAttribute("aria-activedescendant")
+      ? (entry.querySelector(".hitTitle") ?? entry).textContent
+      : null;
+  };
 
   const type = (words: string) =>
     step(() => {
@@ -170,6 +187,8 @@ describe("SearchBar", () => {
   beforeAll(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     window.matchMedia = (() => ({ matches: false })) as any;
+    // jsdom lays nothing out, so it has no such method.
+    Element.prototype.scrollIntoView = jest.fn();
     document.body.append(container);
   });
 
@@ -179,6 +198,7 @@ describe("SearchBar", () => {
     mockSite.location = { pathname: "/", search: "", hash: "" };
     Object.assign(options, {
       hideSearchBarWithNoSearchContext: false,
+      useAllContextsWithNoSearchContext: false,
       searchBarShortcut: false,
       searchBarShortcutHint: false,
     });
@@ -329,6 +349,69 @@ describe("SearchBar", () => {
     await step(() => enter({}));
     expect(opened).toHaveBeenCalledTimes(2);
     expect(mockSite.history.push.mock.calls).toEqual([["/docs/invoices"]]);
+  });
+
+  test("goes through every entry with the arrow keys, the link to all results as the last", async () => {
+    search.mockResolvedValue([invoices, refunds]);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    const link = 'See all results within "{context}"';
+    const seen = [chosen()];
+    for (const go of [arrowDown, arrowDown, arrowDown, arrowUp, arrowUp]) {
+      await step(go);
+      seen.push(chosen());
+    }
+    expect(seen).toEqual([
+      "Invoices",
+      "Refunds",
+      link,
+      "Invoices",
+      link,
+      "Refunds",
+    ]);
+    expect(document.activeElement).toBe(field());
+  });
+
+  test("follows the link to all results on Enter, in its own tab and in a new one", async () => {
+    const opened = jest.spyOn(window, "open").mockReturnValue(null);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    await step(arrowUp);
+    await step(() => enter({ ctrlKey: true }));
+    const url = "/search/?q=invoices&ctx=docs";
+    expect(opened.mock.calls).toEqual([[url, "_blank", "noopener"]]);
+    expect(mockSite.history.push).not.toHaveBeenCalled();
+    await step(() => enter({}));
+    expect(mockSite.history.push.mock.calls).toEqual([[url]]);
+  });
+
+  test("reaches the link to the results elsewhere where its section has none", async () => {
+    options.useAllContextsWithNoSearchContext = true;
+    search.mockResolvedValue([]);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    expect(chosen()).toBeNull();
+    await step(arrowDown);
+    expect(chosen()).toBe('See all results outside "{context}"');
+    await step(() => enter({}));
+    expect(mockSite.history.push.mock.calls).toEqual([["/search/?q=invoices"]]);
+  });
+
+  test("lets a Tab pass its entries, and chooses none with it", async () => {
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    await step(arrowUp);
+    await step(() => press("Tab", 9));
+    expect(container.querySelector(".cursor")).toBeNull();
+    expect(mockSite.history.push).not.toHaveBeenCalled();
+    const stops = container.querySelectorAll('[role="listbox"] [tabindex]');
+    expect(
+      Array.from(stops, (stop) => (stop as HTMLElement).tabIndex)
+    ).toEqual([-1]);
   });
 
   test("leaves its last entry, a link, and the right button to the browser", async () => {

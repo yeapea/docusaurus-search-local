@@ -203,7 +203,22 @@ html[data-theme="dark"] .noResultsIcon {
 }
 
 .hitFooter a {
+  /* Room for the background it has under the cursor. */
+  border-radius: 4px;
+  display: inline-block;
+  padding: 2px 6px;
   text-decoration: underline;
+}
+
+.hitFooter a.cursor {
+  background-color: var(
+    --search-local-highlight-color,
+    var(--ifm-color-primary)
+  );
+  color: var(
+    --search-local-hit-active-color,
+    var(--ifm-font-color-base-inverse)
+  );
 }
 
 .cursor .hideAction > svg {
