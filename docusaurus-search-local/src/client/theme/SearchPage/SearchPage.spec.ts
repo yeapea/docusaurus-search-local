@@ -335,6 +335,42 @@ describe("SearchPage", () => {
       expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
     });
 
+    test("puts it there again when the reader comes back once more", async () => {
+      await go("PUSH", "q=invoices");
+      await step(() => result().click());
+      for (const time of ["first", "second"]) {
+        await leave();
+        await go("POP", "q=invoices");
+        expect([time, document.activeElement]).toEqual([time, result()]);
+      }
+    });
+
+    test("leaves the focus where it is when the same list comes up again", async () => {
+      options.searchContextByPaths = ["docs", "community"];
+      await go("PUSH", "q=invoices&ctx=docs");
+      await step(() => result().click());
+      await leave();
+      await go("POP", "q=invoices&ctx=docs");
+      await step(() => select().focus());
+      fetchIndexes.mockReturnValueOnce(held().load);
+      await put(select(), "community", "change");
+      await handOn();
+      expect(titles()).toEqual([]);
+      await put(select(), "docs", "change");
+      await handOn();
+      expect(titles()).toEqual(["invoices in docs"]);
+      expect(document.activeElement).toBe(select());
+    });
+
+    test("puts the focus into the field for a reader who comes back to none", async () => {
+      search.mockResolvedValue([]);
+      await go("PUSH", "q=invoices");
+      await leave();
+      await go("POP", "q=invoices");
+      expect(titles()).toEqual([]);
+      expect(document.activeElement).toBe(field());
+    });
+
     test("puts the focus into the field for a reader who asks again", async () => {
       await go("PUSH", "q=invoices");
       await step(() => result().click());

@@ -88,7 +88,11 @@ function SearchPageContent(): React.ReactElement {
   // then goes to the result they opened and not into the field: the browser scrolls
   // to a field that takes the focus, and the page would not stand where they left
   // it.
-  const [returned] = useState(answer !== undefined && history.action === "POP");
+  const [returned] = useState(
+    history.action === "POP" && !!answer?.results.length
+  );
+  // The link of that result.
+  const openedRef = useRef<HTMLAnchorElement>(null);
   // The index that was loaded last, or that did not load.
   const [indexLoad, setIndexLoad] = useState<
     { index: string; failed: boolean } | undefined
@@ -135,6 +139,14 @@ function SearchPageContent(): React.ReactElement {
   }, []);
 
   useEffect(() => {
+    // Only as the page opens. The same list can come up again later on, after that
+    // of another context, and by then the reader is somewhere else.
+    if (returned) {
+      openedRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
+  useEffect(() => {
     if (!isBrowser) {
       // The page does not know its address before it is hydrated.
       return;
@@ -156,7 +168,18 @@ function SearchPageContent(): React.ReactElement {
           ? await searchByWorker(versionUrl, searchContext, searchQuery, 100)
           : undefined;
         if (current) {
-          lastAnswer = results && { index, query: searchQuery, results };
+          // The page asks again as the reader comes back, and they may come back
+          // from the same result once more.
+          const opened =
+            lastAnswer?.index === index && lastAnswer.query === searchQuery
+              ? lastAnswer.opened
+              : undefined;
+          lastAnswer = results && {
+            index,
+            query: searchQuery,
+            results,
+            opened,
+          };
           setIndexLoad({ index, failed: false });
           setAnswer(lastAnswer);
         }
@@ -375,7 +398,9 @@ function SearchPageContent(): React.ReactElement {
               <SearchResultItem
                 key={item.document.i}
                 searchResult={item}
-                returned={returned && item.document.i === answer?.opened}
+                linkRef={
+                  item.document.i === answer?.opened ? openedRef : undefined
+                }
               />
             ))}
         </section>
@@ -386,19 +411,11 @@ function SearchPageContent(): React.ReactElement {
 
 function SearchResultItem({
   searchResult: { document, type, page, tokens, metadata },
-  returned,
+  linkRef,
 }: {
   searchResult: SearchResult;
-  /** Whether the reader comes back from this result as the list appears. */
-  returned: boolean;
+  linkRef?: React.Ref<HTMLAnchorElement>;
 }): React.ReactElement {
-  const linkRef = useRef<HTMLAnchorElement>(null);
-  useEffect(() => {
-    if (returned) {
-      linkRef.current?.focus({ preventScroll: true });
-    }
-  }, []);
-
   const isTitle = type === SearchDocumentType.Title;
   const isKeywords = type === SearchDocumentType.Keywords;
   const isDescription = type === SearchDocumentType.Description;
