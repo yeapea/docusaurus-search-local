@@ -1,4 +1,9 @@
 import lunr from "lunr";
+import { buildIndex } from "../../server/utils/buildIndex";
+import {
+  ProcessedPluginOptions,
+  SearchDocument,
+} from "../../shared/interfaces";
 import { SearchWorker } from "./worker";
 
 jest.mock("../utils/proxiedGeneratedConstants");
@@ -73,5 +78,38 @@ describe("SearchWorker", () => {
     await expect(worker.fetchIndexes(baseUrl, "")).rejects.toThrow();
     expect(await titles(worker, baseUrl)).toEqual(["Invoices"]);
     expect(fetchIndex).toHaveBeenCalledTimes(2);
+  });
+
+  test("finds a name by a part of it, and with marks around it", async () => {
+    const name = "minting.max_lifetime";
+    const indexes = buildIndex(
+      [
+        [
+          { i: 1, t: name, u: "/minting", b: [] },
+          { i: 2, t: "Invoices", u: "/invoices", b: [] },
+        ] as SearchDocument[],
+      ],
+      {
+        language: ["en"],
+        removeDefaultStopWordFilter: [] as string[],
+        removeDefaultStemmer: false,
+      } as ProcessedPluginOptions
+    );
+    fetchIndex.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => JSON.parse(JSON.stringify(indexes)),
+    }));
+    const worker = new SearchWorker();
+    const found = async (input: string) =>
+      (await worker.search("/names/", "", input, 10)).map(
+        ({ document }) => document.t
+      );
+
+    expect(await found("max_lifetime")).toEqual([name]);
+    expect(await found("'max_lifetime'")).toEqual([name]);
+    expect(await found("config('minting.max_lifetime')")).toEqual([name]);
+    expect(await found("max_lifetime invoices")).toEqual([]);
+    expect(await found("?!")).toEqual([]);
   });
 });

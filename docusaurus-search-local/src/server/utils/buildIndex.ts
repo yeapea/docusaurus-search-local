@@ -2,14 +2,40 @@
 import lunr from "lunr";
 import {
   LunrWithMultiLanguage,
+  MetadataPosition,
   ProcessedPluginOptions,
   SearchDocument,
   WrappedIndex,
 } from "../../shared/interfaces";
 import { LANGUAGES_NEED_WORDCUT } from "../../shared/constants";
+import { nameParts } from "../../shared/nameParts";
 
 let pluginInitialized = false;
 let plugin: lunr.Builder.Plugin | undefined;
+
+/**
+ * Split a text into tokens as lunr does, and add the parts of a name made of
+ * several words, each at its own place in the text.
+ *
+ * To lunr such a name is one word. A search finds a word by its beginning, so
+ * it finds `billing.tax_id` by `billing`, but not by `tax_id`.
+ */
+const tokenizeWithParts = ((...args: Parameters<typeof lunr.tokenizer>) =>
+  lunr.tokenizer(...args).flatMap((token) => {
+    const { metadata } = token as lunr.Token & {
+      metadata: { position: MetadataPosition };
+    };
+    return [
+      token,
+      ...nameParts(token.toString()).map(
+        ({ text, index }) =>
+          new lunr.Token(text, {
+            ...metadata,
+            position: [metadata.position[0] + index, text.length],
+          })
+      ),
+    ];
+  })) as typeof lunr.tokenizer;
 
 export function buildIndex(
   allDocuments: SearchDocument[][],
@@ -55,6 +81,11 @@ export function buildIndex(
       index: lunr(function () {
         if (plugin) {
           this.use(plugin);
+        }
+
+        // Some languages have their own tokenizer.
+        if (this.tokenizer === lunr.tokenizer) {
+          this.tokenizer = tokenizeWithParts;
         }
 
         // Sometimes we need no English stop words,

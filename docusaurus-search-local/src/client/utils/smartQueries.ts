@@ -1,5 +1,6 @@
 import lunr from "lunr";
 import { SmartQuery, SmartTerm } from "../../shared/interfaces";
+import { nameParts } from "../../shared/nameParts";
 import { smartTerms } from "./smartTerms";
 import {
   language,
@@ -15,6 +16,25 @@ import {
  * @returns A smart query list.
  */
 export function smartQueries(tokens: string[]): SmartQuery[] {
+  const queries = getQueriesOfTokens(tokens);
+
+  // A name made of several words may stand in the documents in another form,
+  // `charge($order)` for `charge($user)`, so its parts are tried as well, after
+  // everything the name finds as it is.
+  const parts = tokens.map((token) => nameParts(token));
+  if (parts.every((names) => names.length === 0)) {
+    return queries;
+  }
+  return queries.concat(
+    getQueriesOfTokens(
+      tokens.flatMap((token, index) =>
+        parts[index].length > 0 ? parts[index].map(({ text }) => text) : token
+      )
+    )
+  );
+}
+
+function getQueriesOfTokens(tokens: string[]): SmartQuery[] {
   const terms = smartTerms(tokens);
 
   // The last token of a term maybe incomplete while user is typing.

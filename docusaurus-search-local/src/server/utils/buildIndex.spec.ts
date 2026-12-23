@@ -1,5 +1,6 @@
 import { buildIndex as _buildIndex } from "./buildIndex";
 import {
+  MatchMetadata,
   ProcessedPluginOptions,
   SearchDocument,
 } from "../../shared/interfaces";
@@ -62,6 +63,34 @@ describe("buildIndex", () => {
         },
       }),
     ]);
+  });
+
+  test("should find a name made of several words by each of them", () => {
+    const text = "Set minting.max_lifetime, not Money::fromDecimal(8.4)";
+    const [{ index }] = buildIndex(
+      [[{ i: 1, t: text }]] as SearchDocument[][],
+      {
+        language: ["en"],
+        removeDefaultStopWordFilter: [] as string[],
+        removeDefaultStemmer: false,
+      } as ProcessedPluginOptions
+    );
+    // What a search finds, cut from the text at the places the index names.
+    const found = (word: string) =>
+      index
+        .search(word)
+        .flatMap(({ matchData }) =>
+          Object.values(matchData.metadata as MatchMetadata)
+        )
+        .flatMap(({ t }) => t.position)
+        .map(([start, length]) => text.substring(start, start + length));
+
+    expect(found("minting.max_lifetime")).toEqual(["minting.max_lifetime,"]);
+    expect(found("minting")).toEqual(["minting"]);
+    expect(found("max_lifetime")).toEqual(["max_lifetime"]);
+    expect(found("fromDecimal")).toEqual(["fromDecimal"]);
+    expect(found("set")).toEqual(["Set"]);
+    expect(found("8")).toEqual([]);
   });
 
   test('should work for ["es"]', () => {
