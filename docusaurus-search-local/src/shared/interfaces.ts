@@ -24,6 +24,8 @@ export interface QueryTermItem {
   presence: lunr.Query.presence;
   wildcard: lunr.Query.wildcard;
   editDistance?: number;
+  /** False for a word that is looked up as it stands, past the stemmer. */
+  usePipeline?: false;
 }
 
 export interface WrappedTerm {

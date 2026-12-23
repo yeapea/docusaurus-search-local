@@ -25,12 +25,13 @@ const { fromClause } = lunr.TokenSet as unknown as {
 /** Add a word to a query of lunr. */
 export function addWord(
   query: lunr.Query,
-  { value, wildcard, presence, editDistance }: QueryTermItem
+  { value, wildcard, presence, editDistance, usePipeline }: QueryTermItem
 ): void {
   query.term(value, {
     wildcard,
     presence,
     ...(editDistance ? { editDistance } : null),
+    ...(usePipeline === false ? { usePipeline } : null),
   });
 }
 
@@ -49,18 +50,21 @@ export function createLookup(wrappedIndex: WrappedIndex) {
   const { fields, pipeline, tokenSet, invertedIndex } =
     wrappedIndex.index as unknown as WordsOfIndex;
   const holders = new Map<string, Set<string>>();
-  const unfinished = new Map<string, string[]>();
+  const unfinished = new Map<string, QueryTermItem[]>();
 
   /** Get the refs of the documents that a word finds. */
   function holdersOf(item: QueryTermItem): Set<string> {
     const query = new lunr.Query(fields);
     addWord(query, item);
     const [clause] = query.clauses;
-    const key = `${clause.term} ${clause.editDistance}`;
+    const key = `${clause.term} ${clause.editDistance} ${clause.usePipeline}`;
     let refs = holders.get(key);
     if (!refs) {
       refs = new Set();
-      for (const term of pipeline.runString(clause.term)) {
+      const terms = clause.usePipeline
+        ? pipeline.runString(clause.term)
+        : [clause.term];
+      for (const term of terms) {
         const words = tokenSet.intersect(fromClause({ ...clause, term }));
         for (const word of words.toArray()) {
           for (const field of fields) {
@@ -75,10 +79,35 @@ export function createLookup(wrappedIndex: WrappedIndex) {
     return refs;
   }
 
+  /**
+   * Get what an unfinished word is looked up as besides.
+   *
+   * Some stemmers change it although it is unfinished. The French one makes
+   * `élem` of `élém`, which `élément` does not begin with. So the word is looked
+   * up as it stands as well, and as each word it may become.
+   */
+  function othersOf(item: QueryTermItem): QueryTermItem[] {
+    const beginnings = pipeline
+      .runString(`${item.value}*`)
+      .map((term) => term.replace(/\*$/, ""));
+    const others: QueryTermItem[] = [];
+    if (!beginnings.includes(item.value)) {
+      beginnings.push(item.value);
+      others.push({ ...item, usePipeline: false });
+    }
+    return others.concat(
+      wordsPastStem(item.value, beginnings, wrappedIndex).map((value) => ({
+        ...item,
+        value,
+        wildcard: lunr.Query.wildcard.NONE,
+      }))
+    );
+  }
+
   return {
     /**
-     * Get what a query is asked as: as it is, and with each word that its last
-     * one may become where that is unfinished.
+     * Get what a query is asked as: as it is, and with what its last word is
+     * looked up as besides where that is unfinished.
      */
     *formsOf(term: QueryTerm): Generator<QueryTerm> {
       yield term;
@@ -87,16 +116,13 @@ export function createLookup(wrappedIndex: WrappedIndex) {
         last.wildcard === lunr.Query.wildcard.TRAILING &&
         !last.editDistance
       ) {
-        let words = unfinished.get(last.value);
-        if (!words) {
-          words = wordsPastStem(last.value, wrappedIndex);
-          unfinished.set(last.value, words);
+        let others = unfinished.get(last.value);
+        if (!others) {
+          others = othersOf(last);
+          unfinished.set(last.value, others);
         }
-        for (const value of words) {
-          yield [
-            ...term.slice(0, -1),
-            { ...last, value, wildcard: lunr.Query.wildcard.NONE },
-          ];
+        for (const other of others) {
+          yield [...term.slice(0, -1), other];
         }
       }
     },

@@ -25,7 +25,11 @@ function writtenIndexes(): unknown[] {
 }
 
 // The index of pages with these titles, as the build of a site makes it.
-function indexesOf(titles: string[]): unknown[] {
+function indexesOf(
+  titles: string[],
+  language = "en",
+  build = buildIndex
+): unknown[] {
   const documents = titles.map((t, index) => ({
     i: index + 1,
     t,
@@ -33,13 +37,13 @@ function indexesOf(titles: string[]): unknown[] {
     b: [],
   }));
   const options = {
-    language: ["en"],
+    language: [language],
     removeDefaultStopWordFilter: [] as string[],
     removeDefaultStemmer: false,
   };
   return JSON.parse(
     JSON.stringify(
-      buildIndex(
+      build(
         [documents as unknown as SearchDocument[]],
         options as ProcessedPluginOptions
       )
@@ -104,14 +108,17 @@ describe("SearchWorker", () => {
   });
 
   // A search over pages with these titles, which gives the titles it finds.
-  const searchOver = (baseUrl: string, pages: string[]) => {
-    const indexes = indexesOf(pages);
+  const searchOver = (
+    baseUrl: string,
+    pages: string[],
+    indexes = indexesOf(pages),
+    worker = new SearchWorker()
+  ) => {
     fetchIndex.mockImplementation(async () => ({
       ok: true,
       status: 200,
       json: async () => indexes,
     }));
-    const worker = new SearchWorker();
     return async (input: string) =>
       (await worker.search(baseUrl, "", input, 10)).map(
         ({ document }) => document.t
@@ -154,6 +161,31 @@ describe("SearchWorker", () => {
       "Verifying a signature",
       "Visibility",
     ]);
+    for (let length = 3; length <= word.length; length += 1) {
+      const typed = word.slice(0, length);
+      expect([typed, await found(typed)]).toEqual([typed, [page]]);
+    }
+  });
+
+  // The German index has the first word as `ander`, the French one the second as
+  // `élément`, whose stemmer makes `élem` of the first four letters.
+  test.each([
+    ["änderung", "de", "Änderung einer Rechnung"],
+    ["éléments", "fr", "Éléments de la facture"],
+  ])("finds %s at each of its letters (%s)", async (word, language, page) => {
+    // The modules take on one language for good, so this one gets new ones.
+    jest.resetModules();
+    const constants = await import("../utils/proxiedGeneratedConstants");
+    constants.__setLanguage([language]);
+    const server = await import("../../server/utils/buildIndex");
+    const client = await import("./worker");
+    const pages = [page, "Invoices"];
+    const found = searchOver(
+      `/${word}/`,
+      pages,
+      indexesOf(pages, language, server.buildIndex),
+      new client.SearchWorker()
+    );
     for (let length = 3; length <= word.length; length += 1) {
       const typed = word.slice(0, length);
       expect([typed, await found(typed)]).toEqual([typed, [page]]);
