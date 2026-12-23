@@ -319,7 +319,7 @@ export default function SearchBar({
       a.id = `${styles.hitFooter}-link`;
       a.tabIndex = -1;
       a.addEventListener("click", (e) => {
-        if (!e.ctrlKey && !e.metaKey) {
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault();
           search.current?.autocomplete.close();
           history.push(url);

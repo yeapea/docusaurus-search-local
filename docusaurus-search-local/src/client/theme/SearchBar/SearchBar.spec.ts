@@ -404,6 +404,39 @@ describe("SearchBar", () => {
     expect(mockSite.history.push.mock.calls).toEqual([[url]]);
   });
 
+  test.each([
+    ["Ctrl", { ctrlKey: true }],
+    ["Cmd", { metaKey: true }],
+    ["Shift", { shiftKey: true }],
+  ])(
+    "leaves a click with %s on the link to all results to the browser",
+    async (_name, keys) => {
+      await open("/docs/invoices");
+      await step(() => field().focus());
+      await type("invoices");
+      let left = false;
+      const browser = (event: Event) => {
+        left = !event.defaultPrevented;
+        // jsdom has no page to go to.
+        event.preventDefault();
+      };
+      window.addEventListener("click", browser, { once: true });
+      await step(() =>
+        container
+          .querySelector(".hitFooter a")
+          ?.dispatchEvent(
+            new MouseEvent("click", {
+              bubbles: true,
+              cancelable: true,
+              ...keys,
+            })
+          )
+      );
+      expect(left).toBe(true);
+      expect(mockSite.history.push).not.toHaveBeenCalled();
+    }
+  );
+
   test("reaches the link to the results elsewhere where its section has none", async () => {
     options.useAllContextsWithNoSearchContext = true;
     search.mockResolvedValue([]);
