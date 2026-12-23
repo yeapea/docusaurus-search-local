@@ -36,7 +36,12 @@ import { normalizeContextByPath } from "../../utils/normalizeContextByPath";
 import { searchResultLimits } from "../../utils/proxiedGeneratedConstants";
 import { parseKeymap, matchesKeymap, getKeymapHints } from "../../utils/keymap";
 import { isMacPlatform } from "../../utils/platform";
-import { entryUnderCursor, listOf, useListCursor } from "./useListCursor";
+import {
+  entryUnderCursor,
+  isShown,
+  listOf,
+  useListCursor,
+} from "./useListCursor";
 
 import styles from "./SearchBar.module.css";
 
@@ -181,7 +186,9 @@ export default function SearchBar({
       return;
     }
     // `destroy()` leaves the handlers this component has added.
-    search.current.off("autocomplete:selected autocomplete:closed");
+    search.current.off(
+      "autocomplete:selected autocomplete:closed autocomplete:opened autocomplete:updated"
+    );
     const endFieldMove = startFieldMove();
     search.current.autocomplete.destroy();
     endFieldMove();
@@ -433,6 +440,15 @@ export default function SearchBar({
       )
       .on("autocomplete:closed", () => {
         searchBarRef.current?.blur();
+      })
+      .on("autocomplete:opened autocomplete:updated", () => {
+        // autocomplete.js calls its list open from the focus on, and shows it only
+        // while there is something in it.
+        const shown = isShown(listOf(input));
+        input.setAttribute("aria-expanded", String(shown));
+        if (!shown) {
+          input.removeAttribute("aria-activedescendant");
+        }
       });
     endFieldMove();
 

@@ -476,6 +476,20 @@ describe("SearchBar", () => {
     expect(toggle.mock.calls).toEqual([[true]]);
   });
 
+  test("says that its list is open only while it shows", async () => {
+    const said = () =>
+      ["aria-expanded", "aria-activedescendant"].map((name) =>
+        field().getAttribute(name)
+      );
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    expect(said()).toEqual(["false", null]);
+    await type("invoices");
+    expect(said()).toEqual(["true", suggestion().id]);
+    await type("");
+    expect(said()).toEqual(["false", null]);
+  });
+
   test("takes what names its list off the field together with it", async () => {
     const names = ["aria-controls", "aria-activedescendant"];
     const named = () => names.filter((name) => field().hasAttribute(name));

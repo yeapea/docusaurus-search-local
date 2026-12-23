@@ -10,8 +10,8 @@ export function listOf(field: HTMLInputElement): HTMLElement | null {
 }
 
 /** Whether a list is on screen. autocomplete.js hides one that has nothing to show. */
-function shows(list: HTMLElement): boolean {
-  return list.style.display !== "none";
+export function isShown(list: HTMLElement | null): list is HTMLElement {
+  return list !== null && list.style.display !== "none";
 }
 
 /** Where on the screen a mouse is. */
@@ -74,7 +74,7 @@ export function useListCursor(
 
       const step = STEPS[event.key];
       // While a word is composed, the keys go through what the input method offers.
-      if (!step || event.isComposing || !list || !shows(list)) {
+      if (!step || event.isComposing || !isShown(list)) {
         return;
       }
       const entries = Array.from(
