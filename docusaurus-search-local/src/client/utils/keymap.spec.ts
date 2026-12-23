@@ -149,6 +149,7 @@ describe('keymap utility functions', () => {
     test.each([
       ['a Cyrillic keyboard', 'л', 'KeyK', true],
       ['a Greek keyboard', 'κ', 'KeyK', true],
+      ['a Myanmar keyboard, which types a vowel sign', '\u102f', 'KeyK', true],
       ['another key of a Cyrillic keyboard', 'д', 'KeyL', false],
       ['a Dvorak keyboard', 'k', 'KeyV', true],
       ['the place of K on a Dvorak keyboard', 't', 'KeyK', false],

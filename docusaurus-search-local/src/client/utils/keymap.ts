@@ -52,8 +52,11 @@ export function parseKeymap(keymap: string): ParsedKeymap {
   return result;
 }
 
-/** What a key of a keyboard for another script says: its letter or its digit. */
-const ANOTHER_SCRIPT = /^(?!\d|\p{Script=Latin})[\p{L}\p{N}]/u;
+/**
+ * What a key of a keyboard for another script says: a letter, a digit, or a mark
+ * that is put on a letter, such as a vowel sign.
+ */
+const ANOTHER_SCRIPT = /^(?!\d|\p{Script=Latin})[\p{L}\p{M}\p{N}]/u;
 
 /**
  * The key of an event as a shortcut names it. A key counts by what it says, since a
