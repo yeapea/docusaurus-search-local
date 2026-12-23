@@ -259,6 +259,24 @@ describe("SearchBar", () => {
     expect(lists()).toHaveLength(1);
   });
 
+  test("lets no keyboard change its words, with a list and without", async () => {
+    const said = () =>
+      ["autocapitalize", "autocorrect", "spellcheck"].map((name) =>
+        field().getAttribute(name)
+      );
+    const nothingChanges = ["none", "off", "false"];
+    await open("/docs/invoices");
+    expect(said()).toEqual(nothingChanges);
+    await step(() => field().focus());
+    expect(lists()).toHaveLength(1);
+    expect(said()).toEqual(nothingChanges);
+    // The library puts back what the field had before as its list goes.
+    await step(() => field().blur());
+    await open("/community/events");
+    expect(lists()).toHaveLength(0);
+    expect(said()).toEqual(nothingChanges);
+  });
+
   test("loads the index its context has in the version of its page", async () => {
     mockSite.version = { path: "/docs/1.0", isLast: false };
     await open("/docs/1.0/invoices");

@@ -720,6 +720,11 @@ export default function SearchBar({
           description: "The ARIA label and placeholder for search button",
         })}
         className={`navbar__search-input ${styles.searchInput}`}
+        // A reader often looks for a name no keyboard knows, so none of what is typed is
+        // corrected, capitalized or marked as misspelled.
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         onMouseEnter={onInputMouseEnter}
         onFocus={onInputFocus}
         onBlur={onInputBlur}

@@ -195,6 +195,15 @@ describe("SearchPage", () => {
     jest.restoreAllMocks();
   });
 
+  test("lets no keyboard change the words in its field", async () => {
+    await go("POP", "");
+    expect(
+      ["autocapitalize", "autocorrect", "spellcheck"].map((name) =>
+        field().getAttribute(name)
+      )
+    ).toEqual(["none", "off", "false"]);
+  });
+
   describe("and its address", () => {
     test("takes its words from the address and leaves the address as it is", async () => {
       mockRouter.hydrated = false;

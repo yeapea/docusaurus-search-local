@@ -228,6 +228,10 @@ function SearchPageContent(): React.ReactElement {
               ref={searchInputRef}
               value={searchQuery}
               autoComplete="off"
+              // As in the search bar: a keyboard leaves the words as they are typed.
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               autoFocus={!returned}
             />
           </div>
