@@ -22,8 +22,9 @@ export function smartQueries(tokens: string[]): SmartQuery[] {
     term[term.length - 1].maybeTyping = true;
   }
 
-  // Try to append terms without stop words,
-  // since they are removed in the index.
+  // The index holds no stop words, but it holds the stems of other words, and
+  // some read like a stop word: `yours` is kept as `your`, `one` as `on`. So
+  // stop words are left out wherever another word remains.
   const stopWordPipelines: lunr.PipelineFunction[] = [];
   for (const lang of language) {
     if (lang === "en") {
@@ -41,32 +42,23 @@ export function smartQueries(tokens: string[]): SmartQuery[] {
     }
   }
 
-  let refinedTerms: SmartTerm[];
+  const withoutStopWords = (term: SmartTerm) =>
+    stopWordPipelines.reduce(
+      (term, p) =>
+        term.filter((item) =>
+          (p as unknown as (str: string) => string | undefined)(item.value)
+        ),
+      term
+    );
+  const refinedTerms = terms.map(withoutStopWords);
 
-  if (stopWordPipelines.length > 0) {
-    const pipe = (term: SmartTerm) =>
-      stopWordPipelines.reduce(
-        (term, p) =>
-          term.filter((item) =>
-            (p as unknown as (str: string) => string | undefined)(item.value)
-          ),
-        term
-      );
-    refinedTerms = [];
-    const newTerms: SmartTerm[] = [];
-    for (const term of terms) {
-      const filteredTerm = pipe(term);
-      refinedTerms.push(filteredTerm);
-      // Add extra terms only if some stop words are removed,
-      // and some non-stop-words exist too.
-      if (filteredTerm.length < term.length && filteredTerm.length > 0) {
-        newTerms.push(filteredTerm);
-      }
-    }
-    terms.push(...newTerms);
-  } else {
-    refinedTerms = terms.slice();
-  }
+  const finishedTerms = terms.map((term, index) =>
+    refinedTerms[index].length > 0 ? refinedTerms[index] : term
+  );
+  // The last word stays while it may be unfinished: `a` may become `api`.
+  const unfinishedTerms = terms.map((term) =>
+    withoutStopWords(term.slice(0, -1)).concat(term.slice(-1))
+  );
 
   // Also try to add extra terms which miss one of the searched tokens,
   // when the term contains 3 or more tokens,
@@ -81,20 +73,21 @@ export function smartQueries(tokens: string[]): SmartQuery[] {
   }
 
   const distance = Math.max(0, fuzzyMatchingDistance);
-  return getDistanceMatrix(terms, distance).concat(
-    getDistanceMatrix(extraTerms, distance)
+  return getDistanceMatrix(finishedTerms, unfinishedTerms, distance).concat(
+    getDistanceMatrix(extraTerms, extraTerms, distance)
   );
 }
 
 function getQueriesMaybeTyping(
-  terms: SmartTerm[],
+  finishedTerms: SmartTerm[],
+  unfinishedTerms: SmartTerm[],
   editDistance: number
 ): SmartQuery[] {
-  return termsToQueries(terms, editDistance).concat(
+  return termsToQueries(finishedTerms, editDistance).concat(
     termsToQueries(
       // Ignore terms whose last token already has a trailing wildcard,
       // or the last token is not `maybeTyping`.
-      terms.filter((term) => {
+      unfinishedTerms.filter((term) => {
         const token = term[term.length - 1];
         return !token.trailing && token.maybeTyping;
       }),
@@ -142,8 +135,12 @@ function termsToQueries(
   });
 }
 
-function getDistanceMatrix(terms: SmartTerm[], distance: number) {
+function getDistanceMatrix(
+  finishedTerms: SmartTerm[],
+  unfinishedTerms: SmartTerm[],
+  distance: number
+) {
   return Array.from({ length: distance + 1 }, (_, i) =>
-    getQueriesMaybeTyping(terms, i)
+    getQueriesMaybeTyping(finishedTerms, unfinishedTerms, i)
   ).flat();
 }

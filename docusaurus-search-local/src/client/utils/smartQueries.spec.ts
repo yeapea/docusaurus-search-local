@@ -58,16 +58,8 @@ describe("smartQueries", () => {
       ["a", "hello", "world"],
       [
         {
-          tokens: ["a", "hello", "world"],
-          keyword: "+a +hello +world",
-        },
-        {
           tokens: ["hello", "world"],
           keyword: "+hello +world",
-        },
-        {
-          tokens: ["a", "hello", "world"],
-          keyword: "+a +hello +world*",
         },
         {
           tokens: ["hello", "world"],
@@ -79,16 +71,25 @@ describe("smartQueries", () => {
       ["hello", "a"],
       [
         {
-          tokens: ["hello", "a"],
-          keyword: "+hello +a",
-        },
-        {
           tokens: ["hello"],
           keyword: "+hello",
         },
         {
           tokens: ["hello", "a"],
           keyword: "+hello +a*",
+        },
+      ],
+    ],
+    [
+      ["the", "a"],
+      [
+        {
+          tokens: ["the", "a"],
+          keyword: "+the +a",
+        },
+        {
+          tokens: ["a"],
+          keyword: "+a*",
         },
       ],
     ],

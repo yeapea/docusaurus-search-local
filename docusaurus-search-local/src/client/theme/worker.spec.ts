@@ -174,4 +174,13 @@ describe("SearchWorker", () => {
     expect(await found("receivab")).toEqual([]);
     expect(await found("databa")).toEqual([]);
   });
+
+  test("takes no stop word for the stem of another word", async () => {
+    const title = "Choosing your setup";
+    const apart = "Choosing a setup, or taking one of yours";
+    const found = searchOver("/stop-words/", [apart, title]);
+    expect(await found("choosing your setup")).toEqual([title, apart]);
+    expect(await found("setup on choosing")).toEqual([title, apart]);
+    expect(await found("your")).toEqual([apart]);
+  });
 });
