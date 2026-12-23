@@ -135,6 +135,9 @@ export default function SearchBar({
   const lastLoad = useRef<IndexLoad | null>(null);
   // Whether autocomplete.js is moving the field in the page.
   const fieldMoves = useRef(false);
+  // Whether the last click or key came with a key held that opens a link in a new tab
+  // or window.
+  const opensNewTab = useRef(false);
   const [loading, setLoading] = useState(false);
   const [inputChanged, setInputChanged] = useState(false);
   const [inputValue, setInputValue] = useState("");
@@ -387,9 +390,8 @@ export default function SearchBar({
           event: any,
           { document: { u, h }, type, tokens }: SearchResult
         ) {
-          searchBarRef.current?.blur();
-
           if (type === SearchDocumentType.AskAI && askAi) {
+            searchBarRef.current?.blur();
             askAIWidgetRef.current?.openWithNewSession(tokens.join(""));
             return;
           }
@@ -405,6 +407,13 @@ export default function SearchBar({
           if (h) {
             url += h;
           }
+          if (opensNewTab.current) {
+            // The page stays, and so does the list, for the next suggestion.
+            event.preventDefault();
+            window.open(url, "_blank", "noopener");
+            return;
+          }
+          searchBarRef.current?.blur();
           history.push(url);
         }
       )
@@ -588,6 +597,34 @@ export default function SearchBar({
     };
   }, []);
 
+  useEffect(() => {
+    // autocomplete.js does not say which keys were held as a suggestion was chosen.
+    // Capturing on the window runs before its listeners.
+    const noteKeys = (event: MouseEvent | KeyboardEvent): void => {
+      opensNewTab.current = event.ctrlKey || event.metaKey || event.shiftKey;
+    };
+    window.addEventListener("click", noteKeys, true);
+    window.addEventListener("keydown", noteKeys, true);
+    return () => {
+      window.removeEventListener("click", noteKeys, true);
+      window.removeEventListener("keydown", noteKeys, true);
+    };
+  }, []);
+
+  const onAuxClick = useCallback((event: React.MouseEvent) => {
+    if (event.button !== 1) {
+      return;
+    }
+    // autocomplete.js does not listen to the middle button, which opens a link in a
+    // new tab. The last entry of the list is a link, and the browser opens that.
+    const suggestion = (event.target as Element).closest(
+      `.${styles.suggestion}`
+    );
+    suggestion?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, ctrlKey: true })
+    );
+  }, []);
+
   // Implement hint icons for the search shortcuts on mac and the rest operating systems.
   const isMac = isBrowser ? isMacPlatform() : false;
 
@@ -658,6 +695,7 @@ export default function SearchBar({
       hidden={hidden}
       // Manually make the search bar be LTR even if in RTL
       dir="ltr"
+      onAuxClick={onAuxClick}
     >
       <svg
         aria-hidden="true"

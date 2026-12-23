@@ -137,6 +137,24 @@ describe("SearchBar", () => {
 
   const field = () => container.querySelector("input") as HTMLInputElement;
   const lists = () => container.querySelectorAll('[role="listbox"]');
+  const suggestion = () =>
+    container.querySelector(".suggestion") as HTMLElement;
+
+  const click = (held: MouseEventInit) =>
+    suggestion().dispatchEvent(
+      new MouseEvent("click", { bubbles: true, ...held })
+    );
+  const auxClick = (on: HTMLElement, button: number) =>
+    on.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button }));
+  const enter = (held: KeyboardEventInit) =>
+    field().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        key: "Enter",
+        keyCode: 13,
+        ...held,
+      })
+    );
 
   const type = (words: string) =>
     step(() => {
@@ -264,6 +282,47 @@ describe("SearchBar", () => {
       container.querySelector<HTMLElement>(".suggestion")?.click()
     );
     expect(mockSite.history.push.mock.calls).toEqual([["/docs/invoices"]]);
+  });
+
+  test.each([
+    ["a click with Ctrl", () => click({ ctrlKey: true })],
+    ["a click with Cmd", () => click({ metaKey: true })],
+    ["a click with Shift", () => click({ shiftKey: true })],
+    ["the middle button", () => auxClick(suggestion(), 1)],
+    ["Enter with Ctrl", () => enter({ ctrlKey: true })],
+    ["Enter with Cmd", () => enter({ metaKey: true })],
+  ])("opens a chosen page in a new tab on %s", async (_name, choose) => {
+    const opened = jest.spyOn(window, "open").mockReturnValue(null);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    // Twice, since the list stays for the next one.
+    await step(choose);
+    await step(choose);
+    const once = ["/docs/invoices", "_blank", "noopener"];
+    expect(opened.mock.calls).toEqual([once, once]);
+    expect(mockSite.history.push).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field());
+    // And in its own tab with nothing held.
+    await step(() => enter({}));
+    expect(opened).toHaveBeenCalledTimes(2);
+    expect(mockSite.history.push.mock.calls).toEqual([["/docs/invoices"]]);
+  });
+
+  test("leaves its last entry, a link, and the right button to the browser", async () => {
+    const opened = jest.spyOn(window, "open").mockReturnValue(null);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("invoices");
+    const link = container.querySelector(".hitFooter a") as HTMLElement;
+    const clicked = jest.fn();
+    container.addEventListener("click", clicked);
+    await step(() => auxClick(link, 1));
+    await step(() => auxClick(suggestion(), 2));
+    container.removeEventListener("click", clicked);
+    expect(clicked).not.toHaveBeenCalled();
+    expect(opened).not.toHaveBeenCalled();
+    expect(mockSite.history.push).not.toHaveBeenCalled();
   });
 
   test.each([
