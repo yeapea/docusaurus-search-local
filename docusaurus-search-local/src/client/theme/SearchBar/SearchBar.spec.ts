@@ -416,6 +416,29 @@ describe("SearchBar", () => {
     ).toEqual(["-1", "-1"]);
   });
 
+  test("leaves its cursor where it is until the mouse over its list moves", async () => {
+    search.mockResolvedValue([invoices, refunds]);
+    const mouse = (name: string, on: Element, screenX: number) =>
+      on.dispatchEvent(new MouseEvent(name, { bubbles: true, screenX }));
+    const suggestionAt = (index: number) =>
+      container.querySelectorAll(".suggestion")[index];
+    await open("/docs/invoices");
+    await step(() => mouse("mousemove", document.body, 10));
+    await step(() => field().focus());
+    await type("invoices");
+    // The list has come up under the mouse.
+    await step(() => mouse("mouseover", suggestionAt(1), 10));
+    expect(chosen()).toBe("Invoices");
+    await step(() => mouse("mousemove", suggestionAt(1), 11));
+    expect(chosen()).toBe("Refunds");
+    await step(() => {
+      mouse("mouseout", suggestionAt(1), 12);
+      mouse("mouseover", suggestionAt(0), 12);
+      mouse("mousemove", suggestionAt(0), 12);
+    });
+    expect(chosen()).toBe("Invoices");
+  });
+
   test("leaves its last entry, a link, and the right button to the browser", async () => {
     const opened = jest.spyOn(window, "open").mockReturnValue(null);
     await open("/docs/invoices");

@@ -14,6 +14,11 @@ function shows(list: HTMLElement): boolean {
   return list.style.display !== "none";
 }
 
+/** Where on the screen a mouse is. */
+function placeOf(event: MouseEvent): string {
+  return `${event.screenX},${event.screenY}`;
+}
+
 /** The entry of a list its cursor is on, which Enter opens, or null for none. */
 export function entryUnderCursor(list: HTMLElement | null): HTMLElement | null {
   return list?.querySelector<HTMLElement>(`.${styles.cursor}`) ?? null;
@@ -92,9 +97,54 @@ export function useListCursor(
       next.scrollIntoView({ block: "nearest" });
     };
 
+    // Where the mouse last moved to, and whether the list has moved under it since.
+    let mouseAt = "";
+    let listMoved = false;
+
+    const onMouseCross = (event: MouseEvent): void => {
+      // A browser reports a suggestion as entered or left as well when the list comes
+      // up or scrolls under a mouse at rest. autocomplete.js would take the cursor
+      // there, away from the first suggestion or from the one the keys have reached.
+      const field = fieldRef.current;
+      if (
+        field &&
+        (mouseAt === "" || mouseAt === placeOf(event)) &&
+        listOf(field)?.contains(event.target as Node)
+      ) {
+        event.stopPropagation();
+        listMoved = true;
+      }
+    };
+
+    const onMouseMove = (event: MouseEvent): void => {
+      if (mouseAt === placeOf(event)) {
+        return;
+      }
+      mouseAt = placeOf(event);
+      if (!listMoved) {
+        return;
+      }
+      listMoved = false;
+      // The reader takes the mouse, so the cursor goes to the suggestion it is on.
+      const field = fieldRef.current;
+      const list = field && listOf(field);
+      const suggestion =
+        event.target instanceof Element &&
+        event.target.closest<HTMLElement>(`.${styles.suggestion}`);
+      if (field && list && suggestion && list.contains(suggestion)) {
+        putCursorOn(suggestion, list, field);
+      }
+    };
+
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("mouseover", onMouseCross, true);
+    window.addEventListener("mouseout", onMouseCross, true);
+    window.addEventListener("mousemove", onMouseMove, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("mouseover", onMouseCross, true);
+      window.removeEventListener("mouseout", onMouseCross, true);
+      window.removeEventListener("mousemove", onMouseMove, true);
     };
   }, [fieldRef]);
 }
