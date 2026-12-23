@@ -4,6 +4,7 @@ import {
   ProcessedPluginOptions,
   SearchDocument,
 } from "../../shared/interfaces";
+import { __setFuzzyMatchingDistance } from "../utils/proxiedGeneratedConstants";
 import { SearchWorker } from "./worker";
 
 jest.mock("../utils/proxiedGeneratedConstants");
@@ -221,17 +222,23 @@ describe("SearchWorker", () => {
       "statement canceled: lock timeout reached while table orders waited behind another session";
     const page = "Statement canceled: lock timeout reached while tables waited";
     const found = searchOver("/long/", [page, "Table of sessions", "Orders"]);
-    const lookups = jest.spyOn(lunr.TokenSet.prototype, "intersect");
+    const asItStands = jest.spyOn(lunr.TokenSet, "fromString");
+    const withAMistake = jest.spyOn(lunr.TokenSet, "fromFuzzyString");
+    __setFuzzyMatchingDistance(1);
     try {
       // No page has all of these words but one.
       expect(await found(message)).toEqual([]);
-      // Eleven of them count, each as it stands and with a mistake in it, and
-      // the last one as the beginning of a word as well.
-      expect(lookups.mock.calls.length).toBeLessThanOrEqual(2 * 11 + 2);
+      for (const lookups of [asItStands, withAMistake]) {
+        const words = lookups.mock.calls.map(([word]) => word);
+        expect(words).toContain("statement");
+        expect(words).toEqual(Array.from(new Set(words)));
+      }
       // One word that is nowhere is left out.
       expect(await found("lock timeout reached behind")).toEqual([page]);
     } finally {
-      lookups.mockRestore();
+      __setFuzzyMatchingDistance(0);
+      asItStands.mockRestore();
+      withAMistake.mockRestore();
     }
   });
 });

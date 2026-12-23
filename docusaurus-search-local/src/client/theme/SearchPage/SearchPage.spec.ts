@@ -351,6 +351,8 @@ describe("SearchPage", () => {
       await step(() => result().click());
       await leave();
       await go("POP", "q=invoices&ctx=docs");
+      // Opened once more, as in a new tab, while the page stays.
+      await step(() => result().click());
       await step(() => select().focus());
       fetchIndexes.mockReturnValueOnce(held().load);
       await put(select(), "community", "change");
