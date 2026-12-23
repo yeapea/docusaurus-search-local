@@ -183,4 +183,23 @@ describe("SearchWorker", () => {
     expect(await found("setup on choosing")).toEqual([title, apart]);
     expect(await found("your")).toEqual([apart]);
   });
+
+  test("looks up each word of a long input once", async () => {
+    const message =
+      "statement canceled: lock timeout reached while table orders waited behind another session";
+    const page = "Statement canceled: lock timeout reached while tables waited";
+    const found = searchOver("/long/", [page, "Table of sessions", "Orders"]);
+    const lookups = jest.spyOn(lunr.TokenSet.prototype, "intersect");
+    try {
+      // No page has all of these words but one.
+      expect(await found(message)).toEqual([]);
+      // Eleven of them count, each as it stands and with a mistake in it, and
+      // the last one as the beginning of a word as well.
+      expect(lookups.mock.calls.length).toBeLessThanOrEqual(2 * 11 + 2);
+      // One word that is nowhere is left out.
+      expect(await found("lock timeout reached behind")).toEqual([page]);
+    } finally {
+      lookups.mockRestore();
+    }
+  });
 });

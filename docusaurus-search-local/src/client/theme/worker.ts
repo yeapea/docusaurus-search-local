@@ -3,11 +3,10 @@ import lunr from "lunr";
 import { searchIndexUrl, language } from "../utils/proxiedGeneratedConstants";
 import { tokenize } from "../utils/tokenize";
 import { smartQueries } from "../utils/smartQueries";
-import { wordsPastStem } from "../utils/wordsPastStem";
+import { addWord, createLookup } from "../utils/createLookup";
 import { nameParts } from "../../shared/nameParts";
 import {
   MatchMetadata,
-  QueryTerm,
   WrappedIndex,
   SearchResult,
   SearchDocument,
@@ -29,26 +28,6 @@ interface IndexesData {
 }
 
 const cache = new Map<string, Promise<IndexesData>>();
-
-/**
- * Get what a query is looked up as in an index: as it is, and with each word
- * that its last one may become where that is unfinished.
- */
-function* lookups(
-  term: QueryTerm,
-  wrappedIndex: WrappedIndex
-): Generator<QueryTerm> {
-  yield term;
-  const last = term[term.length - 1];
-  if (last.wildcard === lunr.Query.wildcard.TRAILING && !last.editDistance) {
-    for (const value of wordsPastStem(last.value, wrappedIndex)) {
-      yield [
-        ...term.slice(0, -1),
-        { ...last, value, wildcard: lunr.Query.wildcard.NONE },
-      ];
-    }
-  }
-}
 
 export class SearchWorker {
   async fetchIndexes(baseUrl: string, searchContext: string): Promise<void> {
@@ -119,22 +98,19 @@ export class SearchWorker {
 
     const queries = smartQueries(rawTokens);
     const results: InitialSearchResult[] = [];
+    const lookups = wrappedIndexes.map(createLookup);
 
     search: for (const { term, tokens } of queries) {
-      for (const wrappedIndex of wrappedIndexes) {
-        const { documents, index, type } = wrappedIndex;
-        for (const words of lookups(term, wrappedIndex)) {
+      for (const [at, { documents, index, type }] of wrappedIndexes.entries()) {
+        for (const words of lookups[at].formsOf(term)) {
+          if (!lookups[at].findsMore(words, results)) {
+            continue;
+          }
           results.push(
             ...index
               .query((query) => {
                 for (const item of words) {
-                  query.term(item.value, {
-                    wildcard: item.wildcard,
-                    presence: item.presence,
-                    ...(item.editDistance
-                      ? { editDistance: item.editDistance }
-                      : null),
-                  });
+                  addWord(query, item);
                 }
               })
               .slice(0, limit)
