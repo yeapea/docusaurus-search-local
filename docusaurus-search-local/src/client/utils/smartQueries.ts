@@ -8,6 +8,14 @@ import {
 } from "./proxiedGeneratedConstants";
 
 /**
+ * The longest word that is searched with a mistake in it as well. For each such
+ * word lunr builds every form with one, and their number grows with the square of
+ * its length. A longer word is not typed, it is pasted: a token, or JSON without
+ * spaces.
+ */
+const MAX_LENGTH_WITH_MISTAKES = 100;
+
+/**
  * Get all possible queries for a list of tokens.
  *
  * @param tokens - Tokens of the search input.
@@ -112,7 +120,9 @@ function termsToQueries(
           ? item.trailing || item.maybeTyping
           : item.trailing;
         const distance =
-          editDistance > 0 && item.value.length > editDistance
+          editDistance > 0 &&
+          item.value.length > editDistance &&
+          item.value.length <= MAX_LENGTH_WITH_MISTAKES
             ? editDistance
             : undefined;
         return {
@@ -126,7 +136,8 @@ function termsToQueries(
       }),
     };
 
-    // Ignore queries that all terms ignored edit distance due to too short tokens.
+    // Ignore queries that all terms ignored edit distance due to too short or too
+    // long tokens.
     if (editDistance && query.term.every((item) => !item.editDistance)) {
       return [];
     }

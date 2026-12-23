@@ -207,6 +207,25 @@ describe("smartQueries with fuzzy matching distance 1", () => {
   });
 });
 
+describe("smartQueries with a very long word", () => {
+  beforeEach(() => {
+    __setFuzzyMatchingDistance(1);
+  });
+
+  test.each<[number, string[]]>([
+    [100, ["+hello +", "+hello +*", "+hello~1 +~1", "+hello~1 +*~1"]],
+    [101, ["+hello +", "+hello +*", "+hello~1 +", "+hello~1 +*"]],
+  ])("allows a mistake in up to 100 letters (%d)", (length, keywords) => {
+    const word = "x".repeat(length);
+    const asked = (tokens: string[]) =>
+      smartQueries(tokens).map((query) =>
+        transformQuery(query).keyword.replace(word, "")
+      );
+    expect(asked(["hello", word])).toEqual(keywords);
+    expect(asked([word])).toHaveLength(length > 100 ? 2 : 4);
+  });
+});
+
 describe("smartQueries with fuzzy matching distance 2", () => {
   beforeEach(() => {
     __setFuzzyMatchingDistance(2);
