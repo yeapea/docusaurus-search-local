@@ -257,6 +257,20 @@ describe("SearchPage", () => {
       expect(mockRouter.history.replace).toHaveBeenCalledTimes(1);
     });
 
+    test("goes on searching when the browser refuses an address", async () => {
+      const report = jest.spyOn(console, "warn").mockImplementation();
+      await go("PUSH", "q=invoice");
+      mockRouter.history.replace.mockImplementationOnce(() => {
+        throw new Error("more than 100 times per 10 seconds");
+      });
+      await type("invoices");
+      expect(field().value).toBe("invoices");
+      expect(titles()).toEqual(["invoices in the site"]);
+      expect(report).toHaveBeenCalledTimes(1);
+      await type("invoices due");
+      expect(mockRouter.history.location.search).toBe("?q=invoices+due");
+    });
+
     test("writes nothing into the address of a page the reader is on the way to", async () => {
       options.searchContextByPaths = ["docs", "community"];
       await go("PUSH", "q=invoices&ctx=docs");

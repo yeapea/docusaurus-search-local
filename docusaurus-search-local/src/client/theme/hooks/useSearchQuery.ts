@@ -68,12 +68,19 @@ function useSearchQuery(): any {
   // Writes the address of the page, unless the reader is on the way to another one.
   const replaceSearch = (searchParams: URLSearchParams): void => {
     if (
-      history.action === "REPLACE" ||
-      history.location.key === location.key
+      history.action !== "REPLACE" &&
+      history.location.key !== location.key
     ) {
+      return;
+    }
+    try {
       history.replace({
         search: searchParams.toString(),
       });
+    } catch (error) {
+      // Safari refuses a new address after a hundred of them in ten seconds, which a
+      // key held down can reach. The search goes on, and the next key writes again.
+      console.warn(error);
     }
   };
 
