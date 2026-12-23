@@ -436,11 +436,14 @@ export default function SearchBar({
       });
     endFieldMove();
 
-    // autocomplete.js names its listbox with `aria-owns`, the pattern of ARIA 1.1.
-    // ARIA 1.2 asks a combobox for `aria-controls`, so the field names it there too.
-    const listboxId = input.getAttribute("aria-owns");
-    if (listboxId) {
-      input.setAttribute("aria-controls", listboxId);
+    const list = listOf(input);
+    if (list) {
+      // autocomplete.js names its listbox with `aria-owns`, the pattern of ARIA 1.1.
+      // ARIA 1.2 asks a combobox for `aria-controls`, so the field names it there too.
+      input.setAttribute("aria-controls", list.id);
+      // In Chrome and Firefox the Tab key stops at what scrolls, and the list goes as
+      // the focus leaves the field.
+      list.tabIndex = -1;
     }
 
     load.state = "done";

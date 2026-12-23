@@ -400,7 +400,7 @@ describe("SearchBar", () => {
     expect(mockSite.history.push.mock.calls).toEqual([["/search/?q=invoices"]]);
   });
 
-  test("lets a Tab pass its entries, and chooses none with it", async () => {
+  test("lets a Tab pass it and its entries, and chooses none with it", async () => {
     await open("/docs/invoices");
     await step(() => field().focus());
     await type("invoices");
@@ -408,10 +408,12 @@ describe("SearchBar", () => {
     await step(() => press("Tab", 9));
     expect(container.querySelector(".cursor")).toBeNull();
     expect(mockSite.history.push).not.toHaveBeenCalled();
-    const stops = container.querySelectorAll('[role="listbox"] [tabindex]');
+    const stops = container.querySelectorAll(
+      '[role="listbox"], [role="listbox"] a'
+    );
     expect(
-      Array.from(stops, (stop) => (stop as HTMLElement).tabIndex)
-    ).toEqual([-1]);
+      Array.from(stops, (stop) => stop.getAttribute("tabindex"))
+    ).toEqual(["-1", "-1"]);
   });
 
   test("leaves its last entry, a link, and the right button to the browser", async () => {
