@@ -472,6 +472,10 @@ describe("SearchBar", () => {
       mouse("mousemove", suggestionAt(0), 12);
     });
     expect(chosen()).toBe("Invoices");
+    // The mouse leaves the list, and no entry is named as chosen any more.
+    await step(() => mouse("mouseout", suggestionAt(0), 13));
+    expect(container.querySelector(".cursor")).toBeNull();
+    expect(field().hasAttribute("aria-activedescendant")).toBe(false);
   });
 
   test("leaves its last entry, a link, and the right button to the browser", async () => {

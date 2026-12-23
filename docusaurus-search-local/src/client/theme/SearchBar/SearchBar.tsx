@@ -453,6 +453,10 @@ export default function SearchBar({
         if (!shown) {
           input.removeAttribute("aria-activedescendant");
         }
+      })
+      .on("autocomplete:cursorremoved", () => {
+        // The mouse has left the suggestion it had the cursor on.
+        input.removeAttribute("aria-activedescendant");
       });
     endFieldMove();
 
