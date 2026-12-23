@@ -252,8 +252,17 @@ html[data-theme="dark"] .noResultsIcon {
    cursor takes those of a selection. Chrome and Edge also paint a plate in the color
    of the page behind every text, and it would cover that background, unless the
    element keeps its own colors. A link changes its color in a transition, through
-   colors the theme does not have, so here it changes at once. */
+   colors the theme does not have, so here it changes at once.
+
+   The browser gives a `mark` black text on yellow there. A hit takes the yellow away,
+   and in a dark theme black cannot be read on what is left, so a marked word takes the
+   color of the text around it and is underlined, as it is under the cursor. */
 @media (forced-colors: active) {
+  .hitWrapper mark {
+    color: CanvasText;
+    text-decoration: underline;
+  }
+
   .searchBar .dropdownMenu .cursor {
     --search-local-highlight-color: Highlight;
     --search-local-hit-active-color: HighlightText;
