@@ -3,9 +3,11 @@ import lunr from "lunr";
 import { searchIndexUrl, language } from "../utils/proxiedGeneratedConstants";
 import { tokenize } from "../utils/tokenize";
 import { smartQueries } from "../utils/smartQueries";
+import { wordsPastStem } from "../utils/wordsPastStem";
 import { nameParts } from "../../shared/nameParts";
 import {
   MatchMetadata,
+  QueryTerm,
   WrappedIndex,
   SearchResult,
   SearchDocument,
@@ -27,6 +29,26 @@ interface IndexesData {
 }
 
 const cache = new Map<string, Promise<IndexesData>>();
+
+/**
+ * Get what a query is looked up as in an index: as it is, and with each word
+ * that its last one may become where that is unfinished.
+ */
+function* lookups(
+  term: QueryTerm,
+  wrappedIndex: WrappedIndex
+): Generator<QueryTerm> {
+  yield term;
+  const last = term[term.length - 1];
+  if (last.wildcard === lunr.Query.wildcard.TRAILING && !last.editDistance) {
+    for (const value of wordsPastStem(last.value, wrappedIndex)) {
+      yield [
+        ...term.slice(0, -1),
+        { ...last, value, wildcard: lunr.Query.wildcard.NONE },
+      ];
+    }
+  }
+}
 
 export class SearchWorker {
   async fetchIndexes(baseUrl: string, searchContext: string): Promise<void> {
@@ -99,49 +121,52 @@ export class SearchWorker {
     const results: InitialSearchResult[] = [];
 
     search: for (const { term, tokens } of queries) {
-      for (const { documents, index, type } of wrappedIndexes) {
-        results.push(
-          ...index
-            .query((query) => {
-              for (const item of term) {
-                query.term(item.value, {
-                  wildcard: item.wildcard,
-                  presence: item.presence,
-                  ...(item.editDistance
-                    ? { editDistance: item.editDistance }
-                    : null),
-                });
-              }
-            })
-            .slice(0, limit)
-            // Remove duplicated results.
-            .filter(
-              (result) =>
-                !results.some(
-                  (item) => item.document.i.toString() === result.ref
-                )
-            )
-            .slice(0, limit - results.length)
-            .map((result) => {
-              const document = documents.find(
-                (doc) => doc.i.toString() === result.ref
-              ) as SearchDocument;
-              return {
-                document,
-                type,
-                page:
-                  type !== SearchDocumentType.Title &&
-                  wrappedIndexes[0].documents.find(
-                    (doc) => doc.i === document.p
-                  ),
-                metadata: result.matchData.metadata as MatchMetadata,
-                tokens,
-                score: result.score,
-              };
-            })
-        );
-        if (results.length >= limit) {
-          break search;
+      for (const wrappedIndex of wrappedIndexes) {
+        const { documents, index, type } = wrappedIndex;
+        for (const words of lookups(term, wrappedIndex)) {
+          results.push(
+            ...index
+              .query((query) => {
+                for (const item of words) {
+                  query.term(item.value, {
+                    wildcard: item.wildcard,
+                    presence: item.presence,
+                    ...(item.editDistance
+                      ? { editDistance: item.editDistance }
+                      : null),
+                  });
+                }
+              })
+              .slice(0, limit)
+              // Remove duplicated results.
+              .filter(
+                (result) =>
+                  !results.some(
+                    (item) => item.document.i.toString() === result.ref
+                  )
+              )
+              .slice(0, limit - results.length)
+              .map((result) => {
+                const document = documents.find(
+                  (doc) => doc.i.toString() === result.ref
+                ) as SearchDocument;
+                return {
+                  document,
+                  type,
+                  page:
+                    type !== SearchDocumentType.Title &&
+                    wrappedIndexes[0].documents.find(
+                      (doc) => doc.i === document.p
+                    ),
+                  metadata: result.matchData.metadata as MatchMetadata,
+                  tokens,
+                  score: result.score,
+                };
+              })
+          );
+          if (results.length >= limit) {
+            break search;
+          }
         }
       }
     }

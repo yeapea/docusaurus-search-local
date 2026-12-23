@@ -140,4 +140,38 @@ describe("SearchWorker", () => {
     expect((await found("max_lifetime")).sort()).toEqual([apart, name]);
     expect(await found("minting['min_lifetime']")).toEqual([]);
   });
+
+  // The index keeps these words as `integr`, `scale`, `verifi` and `visibl`.
+  test.each([
+    ["integration", "Integration guide"],
+    ["scaling", 'The "scaling" switch'],
+    ["verifying", "Verifying a signature"],
+    ["visibility", "Visibility"],
+  ])("finds %s at each of its letters", async (word, page) => {
+    const found = searchOver(`/${word}/`, [
+      "Integration guide",
+      'The "scaling" switch',
+      "Verifying a signature",
+      "Visibility",
+    ]);
+    for (let length = 3; length <= word.length; length += 1) {
+      const typed = word.slice(0, length);
+      expect([typed, await found(typed)]).toEqual([typed, [page]]);
+    }
+  });
+
+  test("finds an unfinished word as it does once it is finished", async () => {
+    const found = searchOver("/unfinished/", [
+      "Data",
+      "Receiving a mail",
+      "Invoices received",
+    ]);
+    const finished = await found("receiving");
+    expect(finished).toHaveLength(2);
+    expect(await found("receivin")).toEqual(finished);
+    expect(await found("mail receivin")).toEqual(["Receiving a mail"]);
+    // No word of these pages goes on from here.
+    expect(await found("receivab")).toEqual([]);
+    expect(await found("databa")).toEqual([]);
+  });
 });
