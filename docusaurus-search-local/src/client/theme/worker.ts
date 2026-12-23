@@ -90,9 +90,9 @@ export class SearchWorker {
     }
 
     // A name made of several words may stand in the documents in another form,
-    // `charge($order)` for `charge($user)`, so its words are searched where the
-    // name finds nothing. Where it is found, the pages that only hold its words
-    // somewhere stay out of the results.
+    // `charge($order)` for `charge($user)`, so a search that finds nothing is tried
+    // again with the words of its names. While it finds anything, the pages that only
+    // hold those words somewhere stay out of the results.
     const words = rawTokens.flatMap((token) => {
       const parts = nameParts(token);
       return parts.length > 0 ? parts.map(({ text }) => text) : token;
