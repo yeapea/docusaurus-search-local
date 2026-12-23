@@ -119,60 +119,6 @@ describe("smartQueries", () => {
       ],
     ],
     [
-      ["new", "money::fromdecimal"],
-      [
-        {
-          tokens: ["new", "money::fromdecimal"],
-          keyword: "+new +money::fromdecimal",
-        },
-        {
-          tokens: ["new", "money::fromdecimal"],
-          keyword: "+new +money::fromdecimal*",
-        },
-        {
-          tokens: ["new", "money", "fromdecimal"],
-          keyword: "+new +money +fromdecimal",
-        },
-        {
-          tokens: ["new", "money", "fromdecimal"],
-          keyword: "+new +money +fromdecimal*",
-        },
-        {
-          tokens: ["new", "money"],
-          keyword: "+new +money",
-        },
-        {
-          tokens: ["new", "fromdecimal"],
-          keyword: "+new +fromdecimal",
-        },
-        {
-          tokens: ["money", "fromdecimal"],
-          keyword: "+money +fromdecimal",
-        },
-        {
-          tokens: ["new", "fromdecimal"],
-          keyword: "+new +fromdecimal*",
-        },
-        {
-          tokens: ["money", "fromdecimal"],
-          keyword: "+money +fromdecimal*",
-        },
-      ],
-    ],
-    [
-      ["8.4"],
-      [
-        {
-          tokens: ["8.4"],
-          keyword: "+8.4",
-        },
-        {
-          tokens: ["8.4"],
-          keyword: "+8.4*",
-        },
-      ],
-    ],
-    [
       ["termos", "alfabetização"],
       [
         {

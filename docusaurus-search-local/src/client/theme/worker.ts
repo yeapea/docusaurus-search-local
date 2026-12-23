@@ -3,6 +3,7 @@ import lunr from "lunr";
 import { searchIndexUrl, language } from "../utils/proxiedGeneratedConstants";
 import { tokenize } from "../utils/tokenize";
 import { smartQueries } from "../utils/smartQueries";
+import { nameParts } from "../../shared/nameParts";
 import {
   MatchMetadata,
   WrappedIndex,
@@ -56,6 +57,35 @@ export class SearchWorker {
     limit: number
   ): Promise<SearchResult[]> {
     const rawTokens = tokenize(input, language);
+    const results = await this.searchTokens(
+      baseUrl,
+      searchContext,
+      rawTokens,
+      limit
+    );
+    if (results.length > 0) {
+      return results;
+    }
+
+    // A name made of several words may stand in the documents in another form,
+    // `charge($order)` for `charge($user)`, so its words are searched where the
+    // name finds nothing. Where it is found, the pages that only hold its words
+    // somewhere stay out of the results.
+    const words = rawTokens.flatMap((token) => {
+      const parts = nameParts(token);
+      return parts.length > 0 ? parts.map(({ text }) => text) : token;
+    });
+    return words.join(" ") === rawTokens.join(" ")
+      ? results
+      : this.searchTokens(baseUrl, searchContext, words, limit);
+  }
+
+  async searchTokens(
+    baseUrl: string,
+    searchContext: string,
+    rawTokens: string[],
+    limit: number
+  ): Promise<SearchResult[]> {
     if (rawTokens.length === 0) {
       return [];
     }

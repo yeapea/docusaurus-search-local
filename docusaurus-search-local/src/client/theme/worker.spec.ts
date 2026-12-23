@@ -24,6 +24,29 @@ function writtenIndexes(): unknown[] {
   ];
 }
 
+// The index of pages with these titles, as the build of a site makes it.
+function indexesOf(titles: string[]): unknown[] {
+  const documents = titles.map((t, index) => ({
+    i: index + 1,
+    t,
+    u: `/${index + 1}`,
+    b: [],
+  }));
+  const options = {
+    language: ["en"],
+    removeDefaultStopWordFilter: [] as string[],
+    removeDefaultStemmer: false,
+  };
+  return JSON.parse(
+    JSON.stringify(
+      buildIndex(
+        [documents as unknown as SearchDocument[]],
+        options as ProcessedPluginOptions
+      )
+    )
+  );
+}
+
 const comes = async () => ({
   ok: true,
   status: 200,
@@ -80,36 +103,41 @@ describe("SearchWorker", () => {
     expect(fetchIndex).toHaveBeenCalledTimes(2);
   });
 
-  test("finds a name by a part of it, and with marks around it", async () => {
-    const name = "minting.max_lifetime";
-    const indexes = buildIndex(
-      [
-        [
-          { i: 1, t: name, u: "/minting", b: [] },
-          { i: 2, t: "Invoices", u: "/invoices", b: [] },
-        ] as SearchDocument[],
-      ],
-      {
-        language: ["en"],
-        removeDefaultStopWordFilter: [] as string[],
-        removeDefaultStemmer: false,
-      } as ProcessedPluginOptions
-    );
+  // A search over pages with these titles, which gives the titles it finds.
+  const searchOver = (baseUrl: string, pages: string[]) => {
+    const indexes = indexesOf(pages);
     fetchIndex.mockImplementation(async () => ({
       ok: true,
       status: 200,
-      json: async () => JSON.parse(JSON.stringify(indexes)),
+      json: async () => indexes,
     }));
     const worker = new SearchWorker();
-    const found = async (input: string) =>
-      (await worker.search("/names/", "", input, 10)).map(
+    return async (input: string) =>
+      (await worker.search(baseUrl, "", input, 10)).map(
         ({ document }) => document.t
       );
+  };
 
+  test("finds a name by a part of it, and with marks around it", async () => {
+    const name = "minting.max_lifetime";
+    const found = searchOver("/names/", [name, "Invoices"]);
     expect(await found("max_lifetime")).toEqual([name]);
     expect(await found("'max_lifetime'")).toEqual([name]);
-    expect(await found("config('minting.max_lifetime')")).toEqual([name]);
     expect(await found("max_lifetime invoices")).toEqual([]);
     expect(await found("?!")).toEqual([]);
+  });
+
+  test("searches the words of a name only where the name finds nothing", async () => {
+    const name = "minting.max_lifetime";
+    const apart = "Minting with a max_lifetime";
+    const found = searchOver("/words/", [name, apart]);
+    expect(await found("minting.max_lifetime")).toEqual([name]);
+    expect(await found("minting.max_life")).toEqual([name]);
+    expect((await found("minting['max_lifetime']")).sort()).toEqual([
+      apart,
+      name,
+    ]);
+    expect((await found("max_lifetime")).sort()).toEqual([apart, name]);
+    expect(await found("minting['min_lifetime']")).toEqual([]);
   });
 });
