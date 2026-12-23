@@ -574,6 +574,18 @@ describe("SearchBar", () => {
     expect(named()).toEqual([]);
   });
 
+  test("leaves no handler of a list it has taken off", async () => {
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await open("/community/events");
+    expect(lists()).toHaveLength(1);
+    const taken = jest.spyOn(field(), "removeAttribute");
+    await step(() =>
+      field().dispatchEvent(new Event("autocomplete:cursorremoved"))
+    );
+    expect(taken.mock.calls).toEqual([["aria-activedescendant"]]);
+  });
+
   test.each([
     ["with its list up", () => undefined],
     [

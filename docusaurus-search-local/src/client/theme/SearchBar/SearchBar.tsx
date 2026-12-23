@@ -187,7 +187,7 @@ export default function SearchBar({
     }
     // `destroy()` leaves the handlers this component has added.
     search.current.off(
-      "autocomplete:selected autocomplete:closed autocomplete:opened autocomplete:updated"
+      "autocomplete:selected autocomplete:closed autocomplete:opened autocomplete:updated autocomplete:cursorremoved"
     );
     const endFieldMove = startFieldMove();
     search.current.autocomplete.destroy();
