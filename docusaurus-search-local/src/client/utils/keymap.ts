@@ -52,6 +52,9 @@ export function parseKeymap(keymap: string): ParsedKeymap {
   return result;
 }
 
+/** What a key of a keyboard for another script says: its letter or its digit. */
+const ANOTHER_SCRIPT = /^(?!\d|\p{Script=Latin})[\p{L}\p{N}]/u;
+
 /**
  * The key of an event as a shortcut names it. A key counts by what it says, since a
  * keyboard such as Dvorak has its letters in other places. A keyboard for another script
@@ -60,7 +63,7 @@ export function parseKeymap(keymap: string): ParsedKeymap {
 function getKey(event: KeyboardEvent): string {
   const key = event.key.toLowerCase();
   const place = /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code);
-  return place && key > '\x7f' ? place[1].toLowerCase() : key;
+  return place && ANOTHER_SCRIPT.test(key) ? place[1].toLowerCase() : key;
 }
 
 export function matchesKeymap(event: KeyboardEvent, keymap: ParsedKeymap): boolean {

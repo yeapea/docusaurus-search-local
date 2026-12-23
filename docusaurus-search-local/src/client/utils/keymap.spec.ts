@@ -152,6 +152,8 @@ describe('keymap utility functions', () => {
       ['another key of a Cyrillic keyboard', 'д', 'KeyL', false],
       ['a Dvorak keyboard', 'k', 'KeyV', true],
       ['the place of K on a Dvorak keyboard', 't', 'KeyK', false],
+      ['a keyboard with ü in the place of K', 'ü', 'KeyK', false],
+      ['a keyboard with § in the place of K', '§', 'KeyK', false],
     ])('should go by the letter K of %s', (_name, key, code, matches) => {
       const event = {
         key,
