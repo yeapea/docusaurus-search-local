@@ -466,7 +466,9 @@ describe("SearchBar", () => {
     ).toEqual(["-1", "-1"]);
   });
 
-  test("holds no Tab back to complete a word", async () => {
+  // "un" begins "undefined", which stands in for a text that is not there. Of two
+  // spaces autocomplete.js reads one.
+  test.each(["un", "un  "])("holds no Tab back after %j", async (words) => {
     // jsdom lays nothing out, and in a field without a width every word is too long
     // to be completed.
     jest
@@ -474,14 +476,14 @@ describe("SearchBar", () => {
       .mockReturnValue({ width: 200 } as DOMRect);
     await open("/docs/invoices");
     await step(() => field().focus());
-    // The beginning of "undefined", which stands in for a text that is not there.
-    await type("un");
+    await type(words);
     let passed = false;
     await step(() => {
       passed = press("Tab", 9, { cancelable: true });
     });
     expect(passed).toBe(true);
-    expect(field().value).toBe("un");
+    expect(field().value).toBe(words);
+    expect(field().getAttribute("aria-autocomplete")).toBe("list");
   });
 
   test("leaves its cursor where it is until the mouse over its list moves", async () => {
