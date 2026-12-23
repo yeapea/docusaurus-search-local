@@ -206,6 +206,8 @@ describe("SearchPage", () => {
       const html = container.innerHTML;
       await step(() => root.unmount());
       container.innerHTML = html;
+      // The one attribute of the server's HTML that a render in a browser leaves out.
+      field().autofocus = true;
       field().value = "refunds";
       await step(() => {
         root = hydrateRoot(container, createElement(SearchPage));
