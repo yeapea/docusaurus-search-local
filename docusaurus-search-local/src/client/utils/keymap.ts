@@ -52,10 +52,21 @@ export function parseKeymap(keymap: string): ParsedKeymap {
   return result;
 }
 
+/**
+ * The key of an event as a shortcut names it. A key counts by what it says, since a
+ * keyboard such as Dvorak has its letters in other places. A keyboard for another script
+ * says "л" or "κ" where a Latin one says "k", and there the key counts by its place.
+ */
+function getKey(event: KeyboardEvent): string {
+  const key = event.key.toLowerCase();
+  const place = /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code);
+  return place && key > '\x7f' ? place[1].toLowerCase() : key;
+}
+
 export function matchesKeymap(event: KeyboardEvent, keymap: ParsedKeymap): boolean {
   return (
     !!event.key &&
-    event.key.toLowerCase() === keymap.key &&
+    getKey(event) === keymap.key &&
     event.ctrlKey === keymap.ctrl &&
     event.altKey === keymap.alt &&
     event.shiftKey === keymap.shift &&

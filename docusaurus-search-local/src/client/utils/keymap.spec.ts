@@ -146,6 +146,24 @@ describe('keymap utility functions', () => {
       expect(matchesKeymap(event, keymap)).toBe(true);
     });
 
+    test.each([
+      ['a Cyrillic keyboard', 'л', 'KeyK', true],
+      ['a Greek keyboard', 'κ', 'KeyK', true],
+      ['another key of a Cyrillic keyboard', 'д', 'KeyL', false],
+      ['a Dvorak keyboard', 'k', 'KeyV', true],
+      ['the place of K on a Dvorak keyboard', 't', 'KeyK', false],
+    ])('should go by the letter K of %s', (_name, key, code, matches) => {
+      const event = {
+        key,
+        code,
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+      } as KeyboardEvent;
+      expect(matchesKeymap(event, parseKeymap('ctrl+k'))).toBe(matches);
+    });
+
     test('should not throw Error on empty Key', () => {
       const keymap = parseKeymap('ctrl+k');
       const event = {
