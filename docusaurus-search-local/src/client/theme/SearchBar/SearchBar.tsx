@@ -352,12 +352,6 @@ export default function SearchBar({
       },
       [
         {
-          // What autocomplete.js puts into the field for a suggestion, and completes a
-          // word to. A result has no such text, and "undefined" stands in for it, so
-          // the library held the Tab key back after "un". The words stay as they are,
-          // but for the spaces, which the library reads like this. With a space more
-          // than it has read, it would take them for a longer text to complete to.
-          displayKey: () => input.value.trimStart().replace(/\s{2,}/g, " "),
           source: async (
             input: string,
             callback: (output: SearchResult[]) => void
@@ -462,9 +456,13 @@ export default function SearchBar({
       });
     endFieldMove();
 
-    // For a list with a `displayKey`, autocomplete.js has the field say that it
-    // completes a word in place as well.
-    input.setAttribute("aria-autocomplete", "list");
+    // autocomplete.js keeps a hint also where it shows none: the text of the first
+    // suggestion, if the words in the field begin it. It holds the Tab key back then, to
+    // complete them. A result has no such text, and "undefined" stands in for it, so the
+    // key did not leave the field after "un". The library keeps no hint for a field
+    // without an element for one, and none here either.
+    search.current.data("aaAutocomplete").input.setHint = () => undefined;
+
     const list = listOf(input);
     if (list) {
       // autocomplete.js names its listbox with `aria-owns`, the pattern of ARIA 1.1.

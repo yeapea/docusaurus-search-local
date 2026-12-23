@@ -466,6 +466,19 @@ describe("SearchBar", () => {
     ).toEqual(["-1", "-1"]);
   });
 
+  test("keeps what is typed after its list came up, as a suggestion opens in a new tab", async () => {
+    const opened = jest.spyOn(window, "open").mockReturnValue(null);
+    await open("/docs/invoices");
+    await step(() => field().focus());
+    await type("inv");
+    // The answer to these words is still on its way, so the list is the one of "inv".
+    search.mockReturnValue(new Promise(() => undefined));
+    await type("invoices");
+    await step(() => click({ ctrlKey: true }));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(field().value).toBe("invoices");
+  });
+
   // "un" begins "undefined", which stands in for a text that is not there. Of two
   // spaces autocomplete.js reads one.
   test.each(["un", "un  "])("holds no Tab back after %j", async (words) => {
