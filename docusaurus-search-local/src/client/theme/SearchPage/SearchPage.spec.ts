@@ -219,6 +219,14 @@ describe("SearchPage", () => {
       expect(mockRouter.history.location.search).toBe("?q=refunds");
     });
 
+    test("takes no words from the field of a page that was not hydrated", async () => {
+      // A field drops a line break, so here it says something else than the page does.
+      await go("POP", "q=invoices%0Arefunds");
+      expect(field().value).toBe("invoicesrefunds");
+      expect(search.mock.calls).toEqual([["/", "", "invoices\nrefunds", 100]]);
+      expect(mockRouter.history.replace).not.toHaveBeenCalled();
+    });
+
     test("keeps what the reader types while an earlier address is on its way", async () => {
       await go("PUSH", "");
       await type("i");

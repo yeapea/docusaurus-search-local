@@ -116,10 +116,11 @@ function SearchPageContent(): React.ReactElement {
   );
 
   useEffect(() => {
-    // The field takes keys before the page is hydrated. React leaves them in it at
-    // first, and puts the words of the page in their place with the next render.
+    // A page that comes from the server takes keys before it is hydrated. React
+    // leaves them in the field at first, and puts the words of the page in their
+    // place with the next render.
     const typed = searchInputRef.current?.value;
-    if (typed && typed !== searchQuery) {
+    if (!isBrowser && typed) {
       setSearchQuery(typed);
     }
   }, []);
