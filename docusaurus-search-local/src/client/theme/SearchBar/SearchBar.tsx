@@ -109,6 +109,11 @@ function findSearchContext(pathname: string, baseUrl: string): string {
   return "";
 }
 
+/** Leave the focus where it is as a mouse or a finger presses an element. */
+function keepFocus(event: React.MouseEvent): void {
+  event.preventDefault();
+}
+
 export default function SearchBar({
   handleSearchBarToggle,
 }: SearchBarProps): ReactElement {
@@ -669,6 +674,8 @@ export default function SearchBar({
     };
   }, [hidden, onInputFocus, searchBarShortcutKeymap]);
 
+  const clearButtonRef = useRef<HTMLButtonElement>(null);
+
   const onClearSearch = useCallback(() => {
     const params = new URLSearchParams(location.search);
     params.delete(SEARCH_PARAM_HIGHLIGHT);
@@ -678,19 +685,26 @@ export default function SearchBar({
       (paramsStr != "" ? `?${paramsStr}` : "") +
       location.hash;
     if (searchUrl != location.pathname + location.search + location.hash) {
-      history.push(searchUrl);
+      // The reader stays on the page, so its entry in the history is replaced.
+      // After a new one Docusaurus moves the focus to the top of the page.
+      history.replace(searchUrl);
     }
 
-    // We always clear these here because in case no match was selected the above history push wont happen
+    // We always clear these here because in case no match was selected the
+    // address stays as it is.
     setInputValue("");
     search.current?.autocomplete.setVal("");
+
+    // The button goes with the word, so a reader who is on it goes to the field.
+    if (document.activeElement === clearButtonRef.current) {
+      searchBarRef.current?.focus();
+    }
   }, [location.pathname, location.search, location.hash, history]);
 
   return (
     <div
       className={clsx("navbar__search", styles.searchBarContainer, {
         [styles.searchIndexLoading]: loading && inputChanged,
-        [styles.focused]: focused,
       })}
       hidden={hidden}
       // Manually make the search bar be LTR even if in RTL
@@ -744,6 +758,11 @@ export default function SearchBar({
           <button
             type="button"
             className={styles.searchClearButton}
+            ref={clearButtonRef}
+            // A small screen shows the button only while the search bar has the
+            // focus. A press that took it from the field would hide the button
+            // before the click arrives.
+            onMouseDown={keepFocus}
             onClick={onClearSearch}
             aria-label={translate({
               id: "theme.SearchBar.clearSearch",

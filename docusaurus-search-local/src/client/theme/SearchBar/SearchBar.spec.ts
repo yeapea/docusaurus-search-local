@@ -6,7 +6,7 @@ import SearchBar from "./SearchBar";
 
 const mockSite = {
   hydrated: true,
-  history: { push: jest.fn() },
+  history: { push: jest.fn(), replace: jest.fn() },
   location: { pathname: "/", search: "", hash: "" },
   version: undefined as { path: string; isLast: boolean } | undefined,
 };
@@ -139,6 +139,8 @@ describe("SearchBar", () => {
   const lists = () => container.querySelectorAll('[role="listbox"]');
   const suggestion = () =>
     container.querySelector(".suggestion") as HTMLElement;
+  const clearButton = () =>
+    container.querySelector(".searchClearButton") as HTMLElement;
 
   const click = (held: MouseEventInit) =>
     suggestion().dispatchEvent(
@@ -174,9 +176,11 @@ describe("SearchBar", () => {
   beforeEach(() => {
     mockSite.hydrated = true;
     mockSite.version = undefined;
+    mockSite.location = { pathname: "/", search: "", hash: "" };
     Object.assign(options, {
       hideSearchBarWithNoSearchContext: false,
       searchBarShortcut: false,
+      searchBarShortcutHint: false,
     });
     fetchIndexes.mockReset().mockResolvedValue(undefined);
     search.mockReset().mockResolvedValue([invoices]);
@@ -388,13 +392,12 @@ describe("SearchBar", () => {
     set();
     await open("/docs/invoices");
     await step(() => field().focus());
-    expect(container.querySelector(".focused")).not.toBeNull();
+    expect(toggle.mock.calls).toEqual([[true]]);
     await open("/about");
     expect(field().closest("[hidden]")).not.toBeNull();
     expect(document.activeElement).toBe(document.body);
     await open("/docs/refunds");
     expect(field().closest("[hidden]")).toBeNull();
-    expect(container.querySelector(".focused")).toBeNull();
     expect(toggle.mock.calls).toEqual([[true], [false]]);
   });
 
@@ -420,6 +423,48 @@ describe("SearchBar", () => {
     await open("/docs/invoices");
     expect(await press()).toBe(true);
     expect(document.activeElement).toBe(field());
+  });
+
+  // Where the focus is as the button is pressed, and where it is afterwards.
+  test.each([
+    ["in the field", () => field().focus(), field],
+    ["on the button", () => clearButton().focus(), field],
+    ["on the page", () => undefined, () => document.body],
+  ])("clears the field for a reader %s", async (_name, go, stays) => {
+    Object.assign(options, {
+      searchBarShortcut: true,
+      searchBarShortcutHint: true,
+    });
+    await open("/docs/invoices");
+    await type("invoices");
+    await step(go);
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await step(() => clearButton().dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
+    await step(() => clearButton().click());
+    expect(field().value).toBe("");
+    expect(clearButton()).toBeNull();
+    expect(document.activeElement).toBe(stays());
+    expect(mockSite.history.replace).not.toHaveBeenCalled();
+  });
+
+  test("takes the marked words out of the address of the page, as the same entry", async () => {
+    Object.assign(options, {
+      searchBarShortcut: true,
+      searchBarShortcutHint: true,
+    });
+    mockSite.location.search = "?tab=api&_highlight=invoices";
+    mockSite.location.hash = "#due";
+    await open("/docs/invoices");
+    await type("invoices");
+    await step(() => clearButton().click());
+    expect(mockSite.history.replace.mock.calls).toEqual([
+      ["/docs/invoices?tab=api#due"],
+    ]);
+    expect(mockSite.history.push).not.toHaveBeenCalled();
   });
 
   test("takes no focus back from a reader who has left it", async () => {

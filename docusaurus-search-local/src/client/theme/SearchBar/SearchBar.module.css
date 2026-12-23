@@ -56,7 +56,8 @@ html[data-theme="dark"] :global(.ask-ai) {
 }
 
 @media (max-width: 576px) {
-  :global(.navbar__search-input):not(:focus) {
+  /* The field stays open while the focus is on the button that clears it. */
+  .searchBarContainer:not(:focus-within) :global(.navbar__search-input) {
     width: 2rem;
   }
 
@@ -305,7 +306,7 @@ html[data-theme="dark"] .noResultsIcon {
 }
 
 @media (max-width: 576px) {
-  .searchBarContainer:not(.focused) .searchClearButton,
+  .searchBarContainer:not(:focus-within) .searchClearButton,
   .searchHintContainer {
     display: none;
   }
