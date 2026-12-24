@@ -1,3 +1,4 @@
+import * as Comlink from "comlink";
 import lunr from "lunr";
 import { buildIndex } from "../../server/utils/buildIndex";
 import {
@@ -7,7 +8,11 @@ import {
 import { __setFuzzyMatchingDistance } from "../utils/proxiedGeneratedConstants";
 import { SearchWorker } from "./worker";
 
+jest.mock("comlink", () => ({ expose: jest.fn() }));
 jest.mock("../utils/proxiedGeneratedConstants");
+
+// The script of the worker exposes this as it loads. Mocks are cleared before each test.
+const [[exposed]] = (Comlink.expose as jest.Mock).mock.calls;
 
 // One index with one page, the way the build writes it.
 function writtenIndexes(): unknown[] {
@@ -77,6 +82,12 @@ describe("SearchWorker", () => {
     (await worker.search(baseUrl, "", "invoices", 10)).map(
       ({ document }) => document.t
     );
+
+  test("gives the page one object to speak with, not a class to make one from", async () => {
+    expect(exposed).toBeInstanceOf(SearchWorker);
+    await exposed.ready();
+    expect(fetchIndex).not.toHaveBeenCalled();
+  });
 
   test("asks once for an index that comes", async () => {
     fetchIndex.mockImplementation(comes);

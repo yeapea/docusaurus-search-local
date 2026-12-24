@@ -30,6 +30,10 @@ interface IndexesData {
 const cache = new Map<string, Promise<IndexesData>>();
 
 export class SearchWorker {
+  async ready(): Promise<void> {
+    // The answer alone says that the script of the worker runs.
+  }
+
   async fetchIndexes(baseUrl: string, searchContext: string): Promise<void> {
     await this.lowLevelFetchIndexes(baseUrl, searchContext);
   }
@@ -241,4 +245,6 @@ async function legacyFetchIndexes(baseUrl: string, searchContext: string) {
   return { wrappedIndexes };
 }
 
-Comlink.expose(SearchWorker);
+// An object, not the class. A page would speak with that through a MessagePort, which
+// can be closed while the page is open (see searchByWorker.ts).
+Comlink.expose(new SearchWorker());

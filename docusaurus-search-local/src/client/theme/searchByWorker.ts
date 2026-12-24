@@ -2,6 +2,7 @@ import * as Comlink from "comlink";
 import { SearchResult } from "../../shared/interfaces";
 
 interface RemoteWorker {
+  ready(): Promise<void>;
   fetchIndexes(baseUrl: string, searchContext: string): Promise<void>;
   search(
     baseUrl: string,
@@ -23,8 +24,13 @@ async function startRemoteWorker(): Promise<RemoteWorker> {
       { once: true }
     );
   });
-  const Remote = Comlink.wrap(worker) as any;
-  return await Promise.race([new Remote(), failed]);
+  // The worker exposes one object, so every call goes to the worker itself. An object
+  // that `new` makes over there is reached through a MessagePort. When WebKit loses its
+  // network process, after a crash for one, it closes every such port for good, and each
+  // further search of the page would wait for an answer that never comes.
+  const remote = Comlink.wrap<RemoteWorker>(worker);
+  await Promise.race([remote.ready(), failed]);
+  return remote;
 }
 
 function getRemoteWorker() {
