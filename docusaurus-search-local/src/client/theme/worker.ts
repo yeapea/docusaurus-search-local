@@ -155,6 +155,59 @@ export class SearchWorker {
   }
 }
 
+/** How long a request for an index has without an answer until another joins it. */
+const NEXT_REQUEST_MS = 10_000;
+
+/** How many requests there are for one index at most. */
+const MOST_REQUESTS = 3;
+
+/**
+ * Ask for an index. A request can stay without an answer and without an error: WebKit
+ * leaves one so now and then after another whose connection was cut. A search would
+ * wait for it for good. So another request joins one that has brought nothing for a
+ * while, and the first index to come counts. A request that fails beside another one
+ * is not the end, since the other can just be slow. The failure of the last one is.
+ */
+async function request(url: string): Promise<Response> {
+  const open = new Set<AbortController>();
+  let asked = 0;
+  let next: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await new Promise<Response>((resolve, reject) => {
+      const ask = (): void => {
+        const controller = new AbortController();
+        open.add(controller);
+        asked += 1;
+        const last = asked === MOST_REQUESTS;
+        fetch(url, { signal: controller.signal })
+          .then((response) => {
+            if (!response.ok) {
+              throw new Error(
+                `The search index was answered with ${response.status}`
+              );
+            }
+            // Its body is still to be read, so it is not among those given up.
+            open.delete(controller);
+            resolve(response);
+          })
+          .catch((error) => {
+            open.delete(controller);
+            if (last || open.size === 0) {
+              reject(error);
+            }
+          });
+        if (!last) {
+          next = setTimeout(ask, NEXT_REQUEST_MS);
+        }
+      };
+      ask();
+    });
+  } finally {
+    clearTimeout(next);
+    open.forEach((controller) => controller.abort());
+  }
+}
+
 async function legacyFetchIndexes(baseUrl: string, searchContext: string) {
   const url = `${baseUrl}${searchIndexUrl.replace(
     "{dir}",
@@ -167,10 +220,7 @@ async function legacyFetchIndexes(baseUrl: string, searchContext: string) {
     throw new Error("Unexpected version url");
   }
 
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`The search index was answered with ${response.status}`);
-  }
+  const response = await request(url);
   const json = (await response.json()) as SerializedIndex[];
 
   const wrappedIndexes: WrappedIndex[] = json.map(

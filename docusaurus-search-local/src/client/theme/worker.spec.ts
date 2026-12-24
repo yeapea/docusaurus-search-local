@@ -108,6 +108,100 @@ describe("SearchWorker", () => {
     expect(fetchIndex).toHaveBeenCalledTimes(2);
   });
 
+  describe("with a request that stays without an answer", () => {
+    const silent = () => new Promise(() => undefined);
+    const slow = () =>
+      new Promise((resolve) => {
+        setTimeout(() => resolve(comes()), 12_000);
+      });
+    const fails = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const refuses = async () => ({ ok: false, status: 503 });
+
+    // Lets what has settled so far be read, before the clock goes on.
+    const settle = async () => {
+      for (let turn = 0; turn < 10; turn += 1) {
+        await Promise.resolve();
+      }
+    };
+
+    const aborted = () =>
+      fetchIndex.mock.calls.map(([, { signal }]) => signal.aborted);
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    test("asks once more, and gives the first request up", async () => {
+      fetchIndex.mockImplementationOnce(silent).mockImplementation(comes);
+      const found = titles(new SearchWorker(), "/silent/");
+      jest.advanceTimersByTime(9_999);
+      expect(fetchIndex).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(1);
+      expect(await found).toEqual(["Invoices"]);
+      expect(fetchIndex).toHaveBeenCalledTimes(2);
+      expect(aborted()).toEqual([true, false]);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    test("takes an answer that is only slow", async () => {
+      fetchIndex.mockImplementationOnce(slow).mockImplementation(silent);
+      const found = titles(new SearchWorker(), "/slow/");
+      jest.advanceTimersByTime(12_000);
+      expect(await found).toEqual(["Invoices"]);
+      expect(aborted()).toEqual([false, true]);
+    });
+
+    test.each<[string, string, () => Promise<unknown>]>([
+      ["fails", "/slow-beside-a-failure/", fails],
+      ["is refused", "/slow-beside-a-refusal/", refuses],
+    ])(
+      "waits for a slow answer when the request beside it %s",
+      async (_name, baseUrl, lost) => {
+        fetchIndex.mockImplementationOnce(slow).mockImplementation(lost);
+        const found = titles(new SearchWorker(), baseUrl);
+        jest.advanceTimersByTime(10_000);
+        await settle();
+        expect(fetchIndex).toHaveBeenCalledTimes(2);
+        jest.advanceTimersByTime(2_000);
+        expect(await found).toEqual(["Invoices"]);
+        expect(jest.getTimerCount()).toBe(0);
+      }
+    );
+
+    test("asks three times and no more", () => {
+      fetchIndex.mockImplementation(silent);
+      new SearchWorker().fetchIndexes("/never/", "");
+      jest.advanceTimersByTime(60_000);
+      expect(fetchIndex).toHaveBeenCalledTimes(3);
+    });
+
+    test("ends with the failure of the last request, and gives the others up", async () => {
+      fetchIndex
+        .mockImplementationOnce(silent)
+        .mockImplementationOnce(silent)
+        .mockImplementation(fails);
+      const lost = new SearchWorker().fetchIndexes("/last/", "");
+      jest.advanceTimersByTime(20_000);
+      await expect(lost).rejects.toThrow("Failed to fetch");
+      expect(aborted()).toEqual([true, true, false]);
+    });
+
+    test("does not wait after an error", async () => {
+      fetchIndex.mockImplementation(fails);
+      await expect(
+        new SearchWorker().fetchIndexes("/refused/", "")
+      ).rejects.toThrow("Failed to fetch");
+      expect(fetchIndex).toHaveBeenCalledTimes(1);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+
   // A search over pages with these titles, which gives the titles it finds.
   const searchOver = (
     baseUrl: string,
