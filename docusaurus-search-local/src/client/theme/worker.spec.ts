@@ -149,6 +149,17 @@ describe("SearchWorker", () => {
       expect(jest.getTimerCount()).toBe(0);
     });
 
+    test("asks past the cache of the browser from the second request on", () => {
+      fetchIndex.mockImplementation(silent);
+      new SearchWorker().fetchIndexes("/cached/", "");
+      jest.advanceTimersByTime(20_000);
+      expect(fetchIndex.mock.calls.map(([, { cache }]) => cache)).toEqual([
+        "default",
+        "reload",
+        "reload",
+      ]);
+    });
+
     test("takes an answer that is only slow", async () => {
       fetchIndex.mockImplementationOnce(slow).mockImplementation(silent);
       const found = titles(new SearchWorker(), "/slow/");

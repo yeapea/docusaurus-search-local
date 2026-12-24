@@ -167,6 +167,10 @@ const MOST_REQUESTS = 3;
  * wait for it for good. So another request joins one that has brought nothing for a
  * while, and the first index to come counts. A request that fails beside another one
  * is not the end, since the other can just be slow. The failure of the last one is.
+ *
+ * Every request after the first goes past the cache of the browser. Chrome holds a
+ * request back for up to 20 seconds while another one for the same address waits for
+ * its answer, in case that answer can be used for both.
  */
 async function request(url: string): Promise<Response> {
   const open = new Set<AbortController>();
@@ -179,7 +183,10 @@ async function request(url: string): Promise<Response> {
         open.add(controller);
         asked += 1;
         const last = asked === MOST_REQUESTS;
-        fetch(url, { signal: controller.signal })
+        fetch(url, {
+          signal: controller.signal,
+          cache: asked === 1 ? "default" : "reload",
+        })
           .then((response) => {
             if (!response.ok) {
               throw new Error(
